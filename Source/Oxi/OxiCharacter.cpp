@@ -6,6 +6,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/LightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -358,6 +359,9 @@ void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickTy
 		AimingDownSightsElapsedTime = GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsEndTime;
 	}
 
+	// After Super::TickActor, so the Blueprint's UpdateADS has already placed the spring arm this frame.
+	UpdateADSSightAlignment(DeltaTime);
+
 	//
 	FRotator rot = this->GetController()->K2_GetActorRotation();
 	rot.Yaw += 0.1;
@@ -579,6 +583,102 @@ void AOxiFirstPersonCharacter::EndADS_Implementation()
 	AimingDownSights = false;
 	AimingDownSightsEndTime = this->GetWorld()->GetUnpausedTimeSeconds();
 	AimingDownSightsElapsedTime = 0;
+}
+
+USceneComponent* AOxiFirstPersonCharacter::FindADSSightComponent() const
+{
+	if (ADSSightSocketName.IsNone())
+	{
+		return nullptr;
+	}
+
+	TArray<AActor*> Candidates;
+	if (EquippedItem != nullptr)
+	{
+		Candidates.Add(EquippedItem);
+	}
+	else
+	{
+		GetAttachedActors(Candidates);
+	}
+
+	for (const AActor* const Candidate : Candidates)
+	{
+		if (Candidate == nullptr || Candidate->IsHidden())
+		{
+			continue;
+		}
+
+		TInlineComponentArray<USceneComponent*> Components(Candidate);
+		for (USceneComponent* const Component : Components)
+		{
+			if (Component->IsVisible() && Component->DoesSocketExist(ADSSightSocketName))
+			{
+				return Component;
+			}
+		}
+	}
+
+	return nullptr;
+}
+
+/**
+ * Moves the hands so the weapon's sight socket lies on the camera's forward axis, replacing hand-tuned ADS
+ * offsets with an exact placement. The first-person FOV and scale only stretch the hands around that axis,
+ * so a sight on it stays at the center of the screen.
+ */
+void AOxiFirstPersonCharacter::UpdateADSSightAlignment(const float DeltaTime)
+{
+	USceneComponent* const SightComponent = FindADSSightComponent();
+	const USceneComponent* const HandsParent = Mesh1P->GetAttachParent();
+	const bool bCanAlign = SightComponent != nullptr && HandsParent != nullptr && FirstPersonCameraComponent != nullptr;
+
+	const float PrevAlpha = ADSAlignAlpha;
+	if (PrevAlpha <= 0.0f)
+	{
+		// Nothing applied yet, so this is the hands' own placement: restore exactly this when the blend ends.
+		Mesh1PBaseRelativeTransform = Mesh1P->GetRelativeTransform();
+	}
+
+	if (bCanAlign)
+	{
+		const float BlendRate = (ADSAlignBlendTime > UE_KINDA_SMALL_NUMBER) ? (1.0f / ADSAlignBlendTime) : 0.0f;
+		ADSAlignAlpha = FMath::FInterpConstantTo(ADSAlignAlpha, AimingDownSights ? 1.0f : 0.0f, DeltaTime, BlendRate);
+	}
+	else
+	{
+		// No sight to blend toward, such as after switching to the knife: drop the correction at once.
+		ADSAlignAlpha = 0.0f;
+	}
+
+	if (ADSAlignAlpha <= 0.0f)
+	{
+		if (PrevAlpha > 0.0f)
+		{
+			Mesh1P->SetRelativeTransform(Mesh1PBaseRelativeTransform);
+		}
+		return;
+	}
+
+	const FTransform ParentWorld = HandsParent->GetSocketTransform(Mesh1P->GetAttachSocketName());
+	const FTransform CameraWorld = FirstPersonCameraComponent->GetComponentTransform();
+
+	// The weapon hangs off a hand bone, so the sight is fixed relative to the hands for the current pose,
+	// wherever the hands are placed. That gives where the sight would be without any correction.
+	const FTransform SightInHands = SightComponent->GetSocketTransform(ADSSightSocketName).GetRelativeTransform(Mesh1P->GetComponentTransform());
+	const FTransform BaseSightInCamera = (SightInHands * (Mesh1PBaseRelativeTransform * ParentWorld)).GetRelativeTransform(CameraWorld);
+
+	// Keep the depth the weapon Blueprint's ADS location gives; remove only the sideways and vertical offset.
+	const FQuat SightTargetRotation = bADSAlignRotation ? FQuat::Identity : BaseSightInCamera.GetRotation();
+	const FTransform TargetSightInCamera(SightTargetRotation, FVector(BaseSightInCamera.GetLocation().X, 0.0, 0.0), BaseSightInCamera.GetScale3D());
+
+	// Blend the sight, then place the hands around it. Blending the hands' own transform would turn them about
+	// their origin, far from the sight, and swing the sight sideways in an arc during the blend.
+	FTransform BlendedSightInCamera;
+	BlendedSightInCamera.Blend(BaseSightInCamera, TargetSightInCamera, FMath::SmoothStep(0.0f, 1.0f, ADSAlignAlpha));
+
+	const FTransform HandsWorld = SightInHands.Inverse() * (BlendedSightInCamera * CameraWorld);
+	Mesh1P->SetRelativeTransform(HandsWorld.GetRelativeTransform(ParentWorld));
 }
 
 AOxiPlayerController::AOxiPlayerController()

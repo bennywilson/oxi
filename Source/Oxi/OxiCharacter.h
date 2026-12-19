@@ -304,10 +304,30 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Weapon")
 	void EndADS();
 
+	/** Socket on the equipped weapon that marks the line of sight: on the rear sight, +X toward the front sight, +Z up. While aiming, the hands move so this socket sits on the center of the screen. A weapon without it keeps its Blueprint ADS offset only. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
+	FName ADSSightSocketName = TEXT("Sight");
+
+	/** Seconds to blend the hands onto the sight line when aiming starts or stops. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS", meta = (ClampMin = "0.0"))
+	float ADSAlignBlendTime = 0.15f;
+
+	/** Also turn the hands so the sight points straight down the view. Off only moves the sight onto the screen's center. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
+	bool bADSAlignRotation = true;
 
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
 
 private:
+	void UpdateADSSightAlignment(float DeltaTime);
+	USceneComponent* FindADSSightComponent() const;
+
+	/** Mesh1P's relative transform without the ADS sight correction, saved each time the correction starts. */
+	FTransform Mesh1PBaseRelativeTransform;
+
+	/** Linear 0-1 progress of the sight correction blend. */
+	float ADSAlignAlpha = 0.0f;
+
 	UMaterialInstanceDynamic* HandsMaterial;
 
 	float CurrentHealth;

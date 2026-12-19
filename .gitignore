@@ -96,3 +96,5 @@ UE5.0
 # Rider
 .idea/
 *.DotSettings.user
+
+/Binaries/*
