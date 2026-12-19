@@ -279,13 +279,6 @@ public:
 	UPROPERTY(Transient, BlueprintReadOnly)
 	bool AimingDownSights;
 
-	float AimingDownSightsStartTime;
-
-	float AimingDownSightsEndTime;
-
-	UPROPERTY(Transient, BlueprintReadOnly)
-	float AimingDownSightsElapsedTime;
-
 	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Weapon")
 	bool StartFireWeapon(const UCameraComponent* const CameraComp1P);
 
@@ -316,6 +309,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
 	bool bADSAlignRotation = true;
 
+	/** Stops aiming and refuses to start again until unblocked.  Prevents ADS doing things like while switching weapons. */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|ADS")
+	void SetADSBlocked(bool bBlocked);
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
+	bool IsADSBlocked() const { return bADSBlocked; }
+
+	/** Seconds for a full zoom in or out. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS", meta = (ClampMin = "0.0"))
+	float ADSZoomTime = 0.1f;
+
+	/** How far the aim zoom currently is. 1 fully zoomed. Drives FOV and DOF. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
+	float GetADSZoomAlpha() const { return ADSZoomAlpha; }
+
+	/** The view's FOV for the current zoom: BaseFOV when not aiming, the equipped weapon's ADSFieldOfView when fully zoomed. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
+	float GetADSFieldOfView(float BaseFOV) const;
+
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
 
 private:
@@ -327,6 +339,10 @@ private:
 
 	/** Linear 0-1 progress of the sight correction blend. */
 	float ADSAlignAlpha = 0.0f;
+
+	bool bADSBlocked = false;
+
+	float ADSZoomAlpha = 0.0f;
 
 	UMaterialInstanceDynamic* HandsMaterial;
 

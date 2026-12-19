@@ -3,6 +3,7 @@
 #include "OxiCharacter.h"
 
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/LightComponent.h"
@@ -255,7 +256,7 @@ AOxiFirstPersonCharacter::AOxiFirstPersonCharacter()
  */
 void AOxiFirstPersonCharacter::BeginPlay()
 {
-	// Call the base class  
+	// Call the base class
 	Super::BeginPlay();
 
 	//Attach gun mesh component to Skeleton, doing it here because the skeleton is not yet created in the constructor
@@ -353,11 +354,9 @@ void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickTy
 		StartFireWeapon(FirstPersonCameraComponent);
 	}
 
-	if (AimingDownSights) {
-		AimingDownSightsElapsedTime = GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsStartTime;
-	} else {
-		AimingDownSightsElapsedTime = GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsEndTime;
-	}
+	// Moves at a constant rate from wherever it is, so releasing aim mid-zoom zooms out from that point.
+	const float ZoomRate = (ADSZoomTime > UE_KINDA_SMALL_NUMBER) ? (1.0f / ADSZoomTime) : 0.0f;
+	ADSZoomAlpha = FMath::FInterpConstantTo(ADSZoomAlpha, AimingDownSights ? 1.0f : 0.0f, DeltaTime, ZoomRate);
 
 	// After Super::TickActor, so the Blueprint's UpdateADS has already placed the spring arm this frame.
 	UpdateADSSightAlignment(DeltaTime);
@@ -563,14 +562,12 @@ void AOxiFirstPersonCharacter::GamePadLook(const struct FInputActionValue& Value
 
 void AOxiFirstPersonCharacter::StartADS_Implementation()
 {
-	if (AimingDownSights)
+	if (AimingDownSights || bADSBlocked)
 	{
 		return;
 	}
 
 	AimingDownSights = true;
-	AimingDownSightsStartTime = this->GetWorld()->GetUnpausedTimeSeconds();
-	AimingDownSightsElapsedTime = 0;
 }
 
 void AOxiFirstPersonCharacter::EndADS_Implementation()
@@ -581,8 +578,25 @@ void AOxiFirstPersonCharacter::EndADS_Implementation()
 	}
 
 	AimingDownSights = false;
-	AimingDownSightsEndTime = this->GetWorld()->GetUnpausedTimeSeconds();
-	AimingDownSightsElapsedTime = 0;
+}
+
+float AOxiFirstPersonCharacter::GetADSFieldOfView(const float BaseFOV) const
+{
+	if (EquippedItem == nullptr)
+	{
+		return BaseFOV;
+	}
+
+	return FMath::Lerp(BaseFOV, EquippedItem->ADSFieldOfView, ADSZoomAlpha);
+}
+
+void AOxiFirstPersonCharacter::SetADSBlocked(const bool bBlocked)
+{
+	bADSBlocked = bBlocked;
+	if (bADSBlocked && AimingDownSights)
+	{
+		EndADS();
+	}
 }
 
 USceneComponent* AOxiFirstPersonCharacter::FindADSSightComponent() const
@@ -643,7 +657,9 @@ void AOxiFirstPersonCharacter::UpdateADSSightAlignment(const float DeltaTime)
 	if (bCanAlign)
 	{
 		const float BlendRate = (ADSAlignBlendTime > UE_KINDA_SMALL_NUMBER) ? (1.0f / ADSAlignBlendTime) : 0.0f;
-		ADSAlignAlpha = FMath::FInterpConstantTo(ADSAlignAlpha, AimingDownSights ? 1.0f : 0.0f, DeltaTime, BlendRate);
+		// Also checks the block itself, in case a Blueprint override of StartADS skips the parent call.
+		const bool bWantAlign = AimingDownSights && !bADSBlocked;
+		ADSAlignAlpha = FMath::FInterpConstantTo(ADSAlignAlpha, bWantAlign ? 1.0f : 0.0f, DeltaTime, BlendRate);
 	}
 	else
 	{
