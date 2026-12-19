@@ -316,11 +316,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
 	bool IsADSBlocked() const { return bADSBlocked; }
 
-	/** Seconds for a full zoom in or out. A zoom cut short reverses from where it got to, taking the matching share of this time. */
+	/** Seconds for a full zoom in or out. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS", meta = (ClampMin = "0.0"))
 	float ADSZoomTime = 0.1f;
 
-	/** How far the aim zoom has got: 0 is not zoomed, 1 fully zoomed. Drive the FOV and depth of field from this. */
+	/** How far the aim zoom currently is. 1 fully zoomed. Drives FOV and DOF. */
 	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
 	float GetADSZoomAlpha() const { return ADSZoomAlpha; }
 

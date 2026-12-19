@@ -10,8 +10,8 @@ class AOxiFirstPersonCharacter;
 class UMaterialInterface;
 
 /**
- * Aim-down-sights zoom: narrows the view toward the equipped weapon's ADSFieldOfView and blends in a depth of
- * field material, both following the character's GetADSZoomAlpha.
+ * Aim-down-sights zoom that moves the FOV to the equipped weapon's ADSFieldOfView and blends in a post-process
+ * material (e.g. depth of field).
  */
 UCLASS(Blueprintable)
 class OXI_API UOxiADSCameraModifier : public UCameraModifier
@@ -21,11 +21,14 @@ class OXI_API UOxiADSCameraModifier : public UCameraModifier
 public:
 	using Super::ModifyCamera;
 
-	/** Post-process material blended in while aiming, at the zoom's weight. */
+	/** Post-process material to blend in while aiming. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ADS")
 	TObjectPtr<UMaterialInterface> ADSPostProcessMaterial;
 
-	/** The material only blends in while something lies within this distance down the view, so aiming at the sky leaves it off. */
+	/**
+	 * The material only blends in while something lies within this distance down the view (a Visibility trace).
+	 * This avoids blurring while aiming at the sky or anything else the trace can't hit.
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ADS", meta = (ClampMin = "0.0"))
 	float PostProcessTraceDistance = 55555.0f;
 
