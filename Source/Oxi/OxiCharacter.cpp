@@ -359,6 +359,10 @@ void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickTy
 		AimingDownSightsElapsedTime = GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsEndTime;
 	}
 
+	// Moves at a constant rate from wherever it is, so releasing aim mid-zoom zooms out from that point.
+	const float ZoomRate = (ADSZoomTime > UE_KINDA_SMALL_NUMBER) ? (1.0f / ADSZoomTime) : 0.0f;
+	ADSZoomAlpha = FMath::FInterpConstantTo(ADSZoomAlpha, AimingDownSights ? 1.0f : 0.0f, DeltaTime, ZoomRate);
+
 	// After Super::TickActor, so the Blueprint's UpdateADS has already placed the spring arm this frame.
 	UpdateADSSightAlignment(DeltaTime);
 
@@ -568,9 +572,11 @@ void AOxiFirstPersonCharacter::StartADS_Implementation()
 		return;
 	}
 
+	// Backdate the start by the zoom already done, so Blueprints that zoom by elapsed time / ADSZoomTime
+	// (BP_ADS_CameraModifier) continue from the current zoom instead of restarting from none.
 	AimingDownSights = true;
-	AimingDownSightsStartTime = this->GetWorld()->GetUnpausedTimeSeconds();
-	AimingDownSightsElapsedTime = 0;
+	AimingDownSightsElapsedTime = ADSZoomAlpha * ADSZoomTime;
+	AimingDownSightsStartTime = this->GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsElapsedTime;
 }
 
 void AOxiFirstPersonCharacter::EndADS_Implementation()
@@ -580,9 +586,10 @@ void AOxiFirstPersonCharacter::EndADS_Implementation()
 		return;
 	}
 
+	// As in StartADS: a release before the zoom finished has that much less zooming out to do.
 	AimingDownSights = false;
-	AimingDownSightsEndTime = this->GetWorld()->GetUnpausedTimeSeconds();
-	AimingDownSightsElapsedTime = 0;
+	AimingDownSightsElapsedTime = (1.0f - ADSZoomAlpha) * ADSZoomTime;
+	AimingDownSightsEndTime = this->GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsElapsedTime;
 }
 
 void AOxiFirstPersonCharacter::SetADSBlocked(const bool bBlocked)

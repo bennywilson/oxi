@@ -323,6 +323,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
 	bool IsADSBlocked() const { return bADSBlocked; }
 
+	/** Seconds for a full zoom in or out. A zoom cut short reverses from where it got to, taking the matching share of this time. Keep it equal to the 0.1 that BP_ADS_CameraModifier divides AimingDownSightsElapsedTime by. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS", meta = (ClampMin = "0.0"))
+	float ADSZoomTime = 0.1f;
+
+	/** How far the aim zoom has got: 0 is not zoomed, 1 fully zoomed. Drive the FOV and depth of field from this. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
+	float GetADSZoomAlpha() const { return ADSZoomAlpha; }
+
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
 
 private:
@@ -336,6 +344,8 @@ private:
 	float ADSAlignAlpha = 0.0f;
 
 	bool bADSBlocked = false;
+
+	float ADSZoomAlpha = 0.0f;
 
 	UMaterialInstanceDynamic* HandsMaterial;
 
