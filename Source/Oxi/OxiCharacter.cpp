@@ -563,7 +563,7 @@ void AOxiFirstPersonCharacter::GamePadLook(const struct FInputActionValue& Value
 
 void AOxiFirstPersonCharacter::StartADS_Implementation()
 {
-	if (AimingDownSights)
+	if (AimingDownSights || bADSBlocked)
 	{
 		return;
 	}
@@ -583,6 +583,15 @@ void AOxiFirstPersonCharacter::EndADS_Implementation()
 	AimingDownSights = false;
 	AimingDownSightsEndTime = this->GetWorld()->GetUnpausedTimeSeconds();
 	AimingDownSightsElapsedTime = 0;
+}
+
+void AOxiFirstPersonCharacter::SetADSBlocked(const bool bBlocked)
+{
+	bADSBlocked = bBlocked;
+	if (bADSBlocked && AimingDownSights)
+	{
+		EndADS();
+	}
 }
 
 USceneComponent* AOxiFirstPersonCharacter::FindADSSightComponent() const
@@ -643,7 +652,9 @@ void AOxiFirstPersonCharacter::UpdateADSSightAlignment(const float DeltaTime)
 	if (bCanAlign)
 	{
 		const float BlendRate = (ADSAlignBlendTime > UE_KINDA_SMALL_NUMBER) ? (1.0f / ADSAlignBlendTime) : 0.0f;
-		ADSAlignAlpha = FMath::FInterpConstantTo(ADSAlignAlpha, AimingDownSights ? 1.0f : 0.0f, DeltaTime, BlendRate);
+		// Also checks the block itself, in case a Blueprint override of StartADS skips the parent call.
+		const bool bWantAlign = AimingDownSights && !bADSBlocked;
+		ADSAlignAlpha = FMath::FInterpConstantTo(ADSAlignAlpha, bWantAlign ? 1.0f : 0.0f, DeltaTime, BlendRate);
 	}
 	else
 	{

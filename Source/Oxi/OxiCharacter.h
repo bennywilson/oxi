@@ -316,6 +316,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
 	bool bADSAlignRotation = true;
 
+	/** Stops aiming and refuses to start again until unblocked, such as while switching weapons: the lower and raise animations play untouched instead of being pulled onto the sight line. If the aim button is still held, aiming resumes once unblocked. */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|ADS")
+	void SetADSBlocked(bool bBlocked);
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
+	bool IsADSBlocked() const { return bADSBlocked; }
+
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
 
 private:
@@ -327,6 +334,8 @@ private:
 
 	/** Linear 0-1 progress of the sight correction blend. */
 	float ADSAlignAlpha = 0.0f;
+
+	bool bADSBlocked = false;
 
 	UMaterialInstanceDynamic* HandsMaterial;
 
