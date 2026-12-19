@@ -279,13 +279,6 @@ public:
 	UPROPERTY(Transient, BlueprintReadOnly)
 	bool AimingDownSights;
 
-	float AimingDownSightsStartTime;
-
-	float AimingDownSightsEndTime;
-
-	UPROPERTY(Transient, BlueprintReadOnly)
-	float AimingDownSightsElapsedTime;
-
 	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Weapon")
 	bool StartFireWeapon(const UCameraComponent* const CameraComp1P);
 
@@ -316,20 +309,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
 	bool bADSAlignRotation = true;
 
-	/** Stops aiming and refuses to start again until unblocked, such as while switching weapons: the lower and raise animations play untouched instead of being pulled onto the sight line. If the aim button is still held, aiming resumes once unblocked. */
+	/** Stops aiming and refuses to start again until unblocked.  Prevents ADS doing things like while switching weapons. */
 	UFUNCTION(BlueprintCallable, Category = "Weapon|ADS")
 	void SetADSBlocked(bool bBlocked);
 
 	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
 	bool IsADSBlocked() const { return bADSBlocked; }
 
-	/** Seconds for a full zoom in or out. A zoom cut short reverses from where it got to, taking the matching share of this time. Keep it equal to the 0.1 that BP_ADS_CameraModifier divides AimingDownSightsElapsedTime by. */
+	/** Seconds for a full zoom in or out. A zoom cut short reverses from where it got to, taking the matching share of this time. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS", meta = (ClampMin = "0.0"))
 	float ADSZoomTime = 0.1f;
 
 	/** How far the aim zoom has got: 0 is not zoomed, 1 fully zoomed. Drive the FOV and depth of field from this. */
 	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
 	float GetADSZoomAlpha() const { return ADSZoomAlpha; }
+
+	/** The view's FOV for the current zoom: BaseFOV when not aiming, the equipped weapon's ADSFieldOfView when fully zoomed. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
+	float GetADSFieldOfView(float BaseFOV) const;
 
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
 

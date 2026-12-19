@@ -24,14 +24,6 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogFPChar, Warning, All);
 
-// TEMP: ADS first-aim blip investigation. Remove once fixed.
-static TAutoConsoleVariable<int32> CVarOxiDebugADS(
-	TEXT("oxi.DebugADS"),
-	2,
-	TEXT("Log the hands, spring arm, sight and FOV every frame (LogFPChar), to debug aim-down-sights pops.\n")
-	TEXT("0: off. 1: always. 2: from the start of play until 1 second after the first aim ends (and 1 second after each later release)."),
-	ECVF_Cheat);
-
 TAutoConsoleVariable<bool> CVarAutoAim(
 	TEXT("oxi.autoaim.enable"),
 	true,
@@ -267,11 +259,6 @@ void AOxiFirstPersonCharacter::BeginPlay()
 	// Call the base class
 	Super::BeginPlay();
 
-	// Start as if an aim ended a full zoom ago. Left at 0, Blueprints timing the zoom out from it
-	// (BP_ADS_CameraModifier) treat the first moments of play as mid zoom-out, so the FOV opens near 70.
-	AimingDownSightsEndTime = GetWorld()->GetUnpausedTimeSeconds() - ADSZoomTime;
-	AimingDownSightsElapsedTime = ADSZoomTime;
-
 	//Attach gun mesh component to Skeleton, doing it here because the skeleton is not yet created in the constructor
 	FName PlayerSocketToAttachTo = "RightHandAttachSocket";
 
@@ -337,32 +324,6 @@ void AOxiFirstPersonCharacter::BeginDestroy()
  */
 void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickType, FActorTickFunction& ThisTickFunction)
 {
-	// TEMP: logged before anything moves this frame, so it shows the previous frame as it was drawn
-	// (the spring arm ticks after this actor, in post physics).
-	const int32 DebugADSMode = CVarOxiDebugADS.GetValueOnGameThread();
-	// BeginPlay leaves AimingDownSightsEndTime at or below 0 until the first aim ends.
-	const bool bInDebugADSWindow = DebugADSMode == 1 || (DebugADSMode == 2
-		&& (AimingDownSightsEndTime <= 0.0f || GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsEndTime < 1.0f));
-	if (bInDebugADSWindow && FirstPersonCameraComponent != nullptr && SpringArmComponent != nullptr)
-	{
-		const FTransform CameraWorld = FirstPersonCameraComponent->GetComponentTransform();
-		const FVector ArmEndInCamera = CameraWorld.InverseTransformPosition(SpringArmComponent->GetSocketLocation(NAME_None));
-		FString SightText = TEXT("none");
-		if (USceneComponent* const Sight = FindADSSightComponent())
-		{
-			const FTransform SightInCamera = Sight->GetSocketTransform(ADSSightSocketName).GetRelativeTransform(CameraWorld);
-			const FRotator R = SightInCamera.Rotator();
-			SightText = FString::Printf(TEXT("%s P%.2f Y%.2f"), *SightInCamera.GetLocation().ToCompactString(), R.Pitch, R.Yaw);
-		}
-		const APlayerController* const PC = Cast<APlayerController>(GetController());
-		const float FOV = (PC != nullptr && PC->PlayerCameraManager != nullptr) ? PC->PlayerCameraManager->GetFOVAngle() : -1.0f;
-		UE_LOG(LogFPChar, Warning, TEXT("ADSDBG f%llu t=%.3f dt=%.4f ads=%d blk=%d align=%.3f zoom=%.3f fov=%.2f lag=%d arm=%s armEnd=%s mesh=%s sight=%s"),
-			GFrameCounter, GetWorld()->GetUnpausedTimeSeconds(), DeltaTime, AimingDownSights ? 1 : 0, bADSBlocked ? 1 : 0, ADSAlignAlpha, ADSZoomAlpha, FOV,
-			SpringArmComponent->bEnableCameraLag ? 1 : 0,
-			*SpringArmComponent->GetRelativeLocation().ToCompactString(), *ArmEndInCamera.ToCompactString(),
-			*Mesh1P->GetRelativeLocation().ToCompactString(), *SightText);
-	}
-
 	Super::TickActor(DeltaTime, TickType, ThisTickFunction);
 
 	if (PlayerState == OxiPlayerState::Interacting)
@@ -391,12 +352,6 @@ void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickTy
 	{
 		// Used?
 		StartFireWeapon(FirstPersonCameraComponent);
-	}
-
-	if (AimingDownSights) {
-		AimingDownSightsElapsedTime = GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsStartTime;
-	} else {
-		AimingDownSightsElapsedTime = GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsEndTime;
 	}
 
 	// Moves at a constant rate from wherever it is, so releasing aim mid-zoom zooms out from that point.
@@ -612,11 +567,7 @@ void AOxiFirstPersonCharacter::StartADS_Implementation()
 		return;
 	}
 
-	// Backdate the start by the zoom already done, so Blueprints that zoom by elapsed time / ADSZoomTime
-	// (BP_ADS_CameraModifier) continue from the current zoom instead of restarting from none.
 	AimingDownSights = true;
-	AimingDownSightsElapsedTime = ADSZoomAlpha * ADSZoomTime;
-	AimingDownSightsStartTime = this->GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsElapsedTime;
 }
 
 void AOxiFirstPersonCharacter::EndADS_Implementation()
@@ -626,10 +577,17 @@ void AOxiFirstPersonCharacter::EndADS_Implementation()
 		return;
 	}
 
-	// As in StartADS: a release before the zoom finished has that much less zooming out to do.
 	AimingDownSights = false;
-	AimingDownSightsElapsedTime = (1.0f - ADSZoomAlpha) * ADSZoomTime;
-	AimingDownSightsEndTime = this->GetWorld()->GetUnpausedTimeSeconds() - AimingDownSightsElapsedTime;
+}
+
+float AOxiFirstPersonCharacter::GetADSFieldOfView(const float BaseFOV) const
+{
+	if (EquippedItem == nullptr)
+	{
+		return BaseFOV;
+	}
+
+	return FMath::Lerp(BaseFOV, EquippedItem->ADSFieldOfView, ADSZoomAlpha);
 }
 
 void AOxiFirstPersonCharacter::SetADSBlocked(const bool bBlocked)

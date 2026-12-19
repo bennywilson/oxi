@@ -38,6 +38,10 @@ public:
 	UFUNCTION(BlueprintCallable)
 	EWoundLevel GetWoundLevel() const { return (EWoundLevel)WoundLevel; }
 
+	/** Camera field of view, in degrees, when fully aimed down this weapon's sights. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|ADS", meta = (ClampMin = "5.0", ClampMax = "170.0"))
+	float ADSFieldOfView = 70.0f;
+
 protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
