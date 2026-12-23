@@ -48,6 +48,7 @@ struct FOxiSmearInstance
 	float4 Depths;		// x view depth at the start, y at the object, z taper, w tap spacing (0 = swept band)
 	float4 Bounds;		// screen rect (min.xy, max.xy) the trail can touch, so other pixels skip it cheaply
 	uint4 Stencil;		// x stencil value this trail belongs to
+	float4 Shading;		// x how much of the object's lit color the trail carries instead of ink
 };
 
 StructuredBuffer<FOxiSmearInstance> Smears;
@@ -184,6 +185,9 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 		float Edge = 0.0;
 		float TrailDepth = Smear.Depths.y;
 
+		// Where the dragged silhouette was found, for trails that carry the object's own color.
+		int2 MeshPos = int2(-1, -1);
+
 		if (TapStep > 0.0)
 		{
 			// Large objects drag their own silhouette along the trail, the way a stretched hull did. Anything
@@ -220,6 +224,7 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 				Along = saturate(1.0 - TapDistance / max(TrailLength, 0.0001));
 				Edge = 1.0;
 				TrailDepth = Sample.CustomDepth;
+				MeshPos = SamplePos;
 				break;
 			}
 		}
@@ -249,8 +254,17 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 		float3 Ink, Emissive;
 		GetStyleInk(Styles[Smear.Stencil.x], InkSource, Ink, Emissive);
 
+		// Smearing the object's own pixels: the first silhouette pixel toward the object is the one this pixel
+		// would have shown before the object moved on. Scene color still has no outlines in it at this point, and
+		// the object's own emissive is already part of it, so it replaces ink and glow alike.
+		float3 TrailColor = Ink + Emissive;
+		if (MeshPos.x >= 0 && Smear.Shading.x > 0.0)
+		{
+			TrailColor = lerp(TrailColor, InputSceneColor.Load(int3(MeshPos, 0)).rgb, Smear.Shading.x);
+		}
+
 		const float Fade = pow(Along, Smear.Params.x) * Smear.Params.y * Smear.Params.w * Edge;
-		const float4 Tail = float4(Fade * (Ink + Emissive), Fade);
+		const float4 Tail = float4(Fade * TrailColor, Fade);
 		if (Tail.a > Result.a)
 		{
 			Result = Tail;

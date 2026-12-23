@@ -36,12 +36,13 @@ struct FOxiSmearInstanceGPU
 	FVector4f Depths = FVector4f::Zero();
 	FVector4f Bounds = FVector4f::Zero();
 	FUintVector4 Stencil = FUintVector4(0, 0, 0, 0);
+	FVector4f Shading = FVector4f::Zero();
 };
 
 // These are read as structured buffers, so a field added on one side and not the other shifts every element
 // and quietly corrupts the whole palette. Update the matching struct in OxiOutline.usf when these change.
 static_assert(sizeof(FOxiOutlineStyleGPU) == 5 * sizeof(FVector4f), "FOxiOutlineStyleGPU must match FOxiOutlineStyle in OxiOutline.usf");
-static_assert(sizeof(FOxiSmearInstanceGPU) == 5 * sizeof(FVector4f), "FOxiSmearInstanceGPU must match FOxiSmearInstance in OxiOutline.usf");
+static_assert(sizeof(FOxiSmearInstanceGPU) == 6 * sizeof(FVector4f), "FOxiSmearInstanceGPU must match FOxiSmearInstance in OxiOutline.usf");
 
 // World position to pixels in this view's render-resolution rect. False when it is behind the camera.
 static bool ProjectToViewPixels(const FSceneView& View, const FIntRect& ViewRect, const FVector& WorldPosition, FVector2f& OutPixel, float& OutDepth)
@@ -276,8 +277,33 @@ void FOxiOutlineSceneViewExtension::PrePostProcessPass_RenderThread(FRDGBuilder&
 		// How wide the object is on screen decides how wide its trail is.
 		const float ProjectionScale = View.ViewMatrices.GetProjectionMatrix().M[0][0] * 0.5f * ViewRect.Width();
 		const float RadiusPixels = FMath::Max(Smear.Radius * ProjectionScale / FMath::Max(EndDepth, 1.f), 1.f);
-		const FVector2f BoundsMin = FVector2f::Min(StartPixel, EndPixel) - RadiusPixels;
-		const FVector2f BoundsMax = FVector2f::Max(StartPixel, EndPixel) + RadiusPixels;
+
+		// The screen rect the object covers now. The radius comes from how wide the object is, and a standing
+		// character is much taller than that, so a rect built from the radius alone cut its dragged silhouette
+		// off above the chest and below the knees. Corners behind the camera are skipped; the radius still counts.
+		FVector2f ObjectMin = EndPixel - RadiusPixels;
+		FVector2f ObjectMax = EndPixel + RadiusPixels;
+		if (Smear.ObjectBounds.IsValid)
+		{
+			const FVector Center = Smear.ObjectBounds.GetCenter();
+			const FVector Extent = Smear.ObjectBounds.GetExtent();
+			for (int32 Corner = 0; Corner < 8; ++Corner)
+			{
+				const FVector CornerPosition = Center + Extent * FVector((Corner & 1) ? 1.0 : -1.0, (Corner & 2) ? 1.0 : -1.0, (Corner & 4) ? 1.0 : -1.0);
+				FVector2f CornerPixel;
+				float CornerDepth;
+				if (ProjectToViewPixels(View, ViewRect, CornerPosition, CornerPixel, CornerDepth))
+				{
+					ObjectMin = FVector2f::Min(ObjectMin, CornerPixel);
+					ObjectMax = FVector2f::Max(ObjectMax, CornerPixel);
+				}
+			}
+		}
+
+		// The trail is that rect dragged from the object back to the start of the trail.
+		const FVector2f TrailShift = StartPixel - EndPixel;
+		const FVector2f BoundsMin = FVector2f::Min(ObjectMin, ObjectMin + TrailShift) - 1.f;
+		const FVector2f BoundsMax = FVector2f::Max(ObjectMax, ObjectMax + TrailShift) + 1.f;
 
 		FOxiSmearInstanceGPU& Instance = SmearInstances.AddDefaulted_GetRef();
 		Instance.StartEnd = FVector4f(StartPixel.X, StartPixel.Y, EndPixel.X, EndPixel.Y);
@@ -291,6 +317,7 @@ void FOxiOutlineSceneViewExtension::PrePostProcessPass_RenderThread(FRDGBuilder&
 		Instance.Depths = FVector4f(StartDepth, EndDepth, FMath::Clamp(Smear.Taper, 0.f, 1.f), bSilhouette ? TapStep : 0.f);
 		Instance.Bounds = FVector4f(BoundsMin.X, BoundsMin.Y, BoundsMax.X, BoundsMax.Y);
 		Instance.Stencil = FUintVector4(Smear.Stencil, 0, 0, 0);
+		Instance.Shading = FVector4f(FMath::Clamp(Smear.SceneColor, 0.f, 1.f), 0.f, 0.f, 0.f);
 	}
 
 	const bool bSmear = !SmearInstances.IsEmpty();

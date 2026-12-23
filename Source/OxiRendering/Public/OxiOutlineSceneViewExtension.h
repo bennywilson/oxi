@@ -59,12 +59,14 @@ struct FOxiOutlineSmear
 {
 	FVector Start = FVector::ZeroVector;	// world position the trail runs from
 	FVector End = FVector::ZeroVector;		// where the object is now
-	float Radius = 0.f;						// object's world radius, used to bound the trail on screen
+	float Radius = 0.f;						// object's horizontal world radius: the width of a swept-band trail
+	FBox ObjectBounds = FBox(ForceInit);	// object's world bounds now, so the trail's screen rect covers all of it
 	float Strength = 1.f;					// fades to 0 as the dash ends, or as a moving object slows down
 	float Falloff = 1.5f;					// how fast ink fades along the trail
 	float Opacity = 1.f;
 	float Taper = 0.4f;						// how much narrower the trail is at its far end
 	float MaxLength = 160.f;				// px at the reference height
+	float SceneColor = 0.f;					// how much of the object's lit color the trail carries instead of ink
 	uint32 Stencil = 0;						// custom stencil value this trail belongs to
 };
 

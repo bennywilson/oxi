@@ -96,6 +96,13 @@ struct FOxiOutlineStyle
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Smear", meta = (ClampMin = 0, ClampMax = 1))
 	float SmearOpacity = 1.f;
 
+	/**
+	 * How much of the object's own lit color the trail carries instead of ink: 0 = ink, 1 = a smear of the object's
+	 * pixels. Only trails that drag the silhouette (objects big on screen) can pick it up; small ones stay ink.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Smear", meta = (ClampMin = 0, ClampMax = 1))
+	float SmearSceneColor = 1.f;
+
 	/** Draw the silhouette even where the object is hidden behind other geometry. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visibility")
 	bool bShowThroughWalls = false;

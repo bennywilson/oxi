@@ -120,6 +120,49 @@ bool UOxiOutlineSubsystem::StartSmear(AActor* Actor, const FVector& FromLocation
 		return false;
 	}
 
+	FActiveSmear* Smear = AddBorrowedSmear(Actor, TEXT("StartOutlineSmear"));
+	if (!Smear)
+	{
+		return false;
+	}
+
+	Smear->Start = FromLocation;
+	Smear->Duration = Duration;
+	Smear->TimeLeft = Duration;
+
+	UE_LOG(LogOxi, Verbose, TEXT("StartOutlineSmear: '%s' %d component(s), style stencil %d borrowing %d for %.2fs."),
+		*Actor->GetName(), Smear->Components.Num(), Smear->BaseStencil, Smear->SmearStencil, Duration);
+
+	// The reserved stencil value needs a style before it is drawn with.
+	RefreshPalette();
+	PushSmears();
+	return true;
+}
+
+bool UOxiOutlineSubsystem::StartHeldSmear(AActor* Actor, const FVector& TrailOffset)
+{
+	if (!Actor || TrailOffset.IsNearlyZero() || !Extension.IsValid())
+	{
+		return false;
+	}
+
+	FActiveSmear* Smear = AddBorrowedSmear(Actor, TEXT("StartOutlineHeldSmear"));
+	if (!Smear)
+	{
+		return false;
+	}
+
+	// No duration: it never expires, and PushSmears keeps it at full strength.
+	Smear->bHeld = true;
+	Smear->HeldOffset = TrailOffset;
+
+	RefreshPalette();
+	PushSmears();
+	return true;
+}
+
+UOxiOutlineSubsystem::FActiveSmear* UOxiOutlineSubsystem::AddBorrowedSmear(AActor* Actor, const TCHAR* Caller)
+{
 	// Restarting a dash reuses the actor's slot rather than stacking trails.
 	StopSmear(Actor);
 
@@ -140,15 +183,12 @@ bool UOxiOutlineSubsystem::StartSmear(AActor* Actor, const FVector& FromLocation
 	if (SmearStencil == INDEX_NONE)
 	{
 		// More actors dashing at once than there are slots; the oldest trail keeps its slot.
-		return false;
+		return nullptr;
 	}
 
 	FActiveSmear Smear;
 	Smear.Actor = Actor;
 	Smear.SmearStencil = SmearStencil;
-	Smear.Start = FromLocation;
-	Smear.Duration = Duration;
-	Smear.TimeLeft = Duration;
 	Smear.BaseStencil = INDEX_NONE;
 
 	// Collect first, swap after: an actor whose components use several styles would otherwise end up borrowing
@@ -178,9 +218,9 @@ bool UOxiOutlineSubsystem::StartSmear(AActor* Actor, const FVector& FromLocation
 	if (Smear.Components.IsEmpty())
 	{
 		UE_LOG(LogOxi, Warning,
-			TEXT("StartOutlineSmear: '%s' has no component rendering custom depth with a stencil value the outline palette defines, so there is no ink to trail."),
-			*Actor->GetName());
-		return false;
+			TEXT("%s: '%s' has no component rendering custom depth with a stencil value the outline palette defines, so there is no ink to trail."),
+			Caller, *Actor->GetName());
+		return nullptr;
 	}
 
 	for (const TWeakObjectPtr<UPrimitiveComponent>& Component : Smear.Components)
@@ -192,15 +232,7 @@ bool UOxiOutlineSubsystem::StartSmear(AActor* Actor, const FVector& FromLocation
 	// attached to it and would describe something far larger than the character.
 	Smear.TrackedComponent = Smear.Components[0];
 
-	UE_LOG(LogOxi, Verbose, TEXT("StartOutlineSmear: '%s' %d component(s), style stencil %d borrowing %d for %.2fs."),
-		*Actor->GetName(), Smear.Components.Num(), Smear.BaseStencil, SmearStencil, Duration);
-
-	ActiveSmears.Add(MoveTemp(Smear));
-
-	// The reserved stencil value needs a style before it is drawn with.
-	RefreshPalette();
-	PushSmears();
-	return true;
+	return &ActiveSmears.Add_GetRef(MoveTemp(Smear));
 }
 
 bool UOxiOutlineSubsystem::StartMotionSmear(AActor* Actor, float TrailSeconds, float Duration)
@@ -348,15 +380,22 @@ void UOxiOutlineSubsystem::PushSmears()
 
 		// A dash trail starts from a location gameplay captured off the actor, so its end has to come from the
 		// actor too or the trail would be offset by however far the mesh sits from the actor's origin.
-		const FVector Location = Active.bFollowMotion ? GetSmearLocation(Active) : Actor->GetActorLocation();
+		// A held trail hangs off the middle of the mesh: the actor's origin can sit at its feet.
+		FVector Location = Active.bFollowMotion ? GetSmearLocation(Active) : Actor->GetActorLocation();
+		if (Active.bHeld && Tracked)
+		{
+			Location = Tracked->Bounds.Origin;
+		}
 
 		FOxiOutlineSmear& Smear = Smears.AddDefaulted_GetRef();
 		Smear.End = Location;
 
 		// Trail width follows how wide the object is, measured horizontally so a tall character doesn't get a
 		// trail as wide as it is high.
-		const FVector Extent = Tracked ? Tracked->Bounds.BoxExtent : Actor->GetComponentsBoundingBox(true).GetExtent();
+		const FBox ObjectBox = Tracked ? Tracked->Bounds.GetBox() : Actor->GetComponentsBoundingBox(true);
+		const FVector Extent = ObjectBox.GetExtent();
 		Smear.Radius = FMath::Max(FMath::Max(Extent.X, Extent.Y), 1.0) * Style->SmearWidthScale;
+		Smear.ObjectBounds = ObjectBox;
 
 		if (Active.bFollowMotion)
 		{
@@ -379,6 +418,11 @@ void UOxiOutlineSubsystem::PushSmears()
 				Smear.Strength *= FMath::Clamp(Active.TimeLeft / Active.Duration, 0.f, 1.f);
 			}
 		}
+		else if (Active.bHeld)
+		{
+			Smear.Start = Location + Actor->GetActorQuat().RotateVector(Active.HeldOffset);
+			Smear.Strength = 1.f;
+		}
 		else
 		{
 			Smear.Start = Active.Start;
@@ -389,6 +433,7 @@ void UOxiOutlineSubsystem::PushSmears()
 		Smear.Opacity = Style->SmearOpacity;
 		Smear.Taper = Style->SmearTaper;
 		Smear.MaxLength = Style->SmearMaxLength;
+		Smear.SceneColor = Style->SmearSceneColor;
 		Smear.Stencil = static_cast<uint32>(Active.SmearStencil);
 	}
 
@@ -484,6 +529,12 @@ bool UOxiOutlineLibrary::StartOutlineMotionSmear(AActor* Actor, float TrailSecon
 {
 	UOxiOutlineSubsystem* Subsystem = UOxiOutlineSubsystem::Get();
 	return Subsystem ? Subsystem->StartMotionSmear(Actor, TrailSeconds, Duration) : false;
+}
+
+bool UOxiOutlineLibrary::StartOutlineHeldSmear(AActor* Actor, FVector TrailOffset)
+{
+	UOxiOutlineSubsystem* Subsystem = UOxiOutlineSubsystem::Get();
+	return Subsystem ? Subsystem->StartHeldSmear(Actor, TrailOffset) : false;
 }
 
 void UOxiOutlineLibrary::StopOutlineSmear(AActor* Actor)
