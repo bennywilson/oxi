@@ -39,6 +39,9 @@ public:
 	/** Starts a trail that follows a moving object, spanning where it was TrailSeconds ago. Duration <= 0 runs until stopped. */
 	bool StartMotionSmear(AActor* Actor, float TrailSeconds, float Duration);
 
+	/** Holds a full-strength dash trail on the actor until stopped. TrailOffset is actor-local, from the mesh's middle. */
+	bool StartHeldSmear(AActor* Actor, const FVector& TrailOffset);
+
 	/** Ends a dash trail early and puts the actor's outline back. */
 	void StopSmear(AActor* Actor);
 
@@ -72,10 +75,17 @@ private:
 		float TrailSeconds = 0.f;
 		FVector LastLocation = FVector::ZeroVector;
 		FVector FallbackVelocity = FVector::ZeroVector;
+
+		/** A held trail stays at full strength until stopped, running from HeldOffset (actor-local) to the mesh. */
+		bool bHeld = false;
+		FVector HeldOffset = FVector::ZeroVector;
 	};
 
 	/** Trails are looped over per pixel, so keep the count sane. */
 	static constexpr int32 MaxActiveSmears = 16;
+
+	/** Gives the actor a reserved stencil value and adds its trail, or returns null if there is no ink or slot. */
+	FActiveSmear* AddBorrowedSmear(AActor* Actor, const TCHAR* Caller);
 
 	bool Tick(float DeltaSeconds);
 	void PushSmears();
@@ -143,6 +153,14 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Oxi|Outlines")
 	static bool StartOutlineMotionSmear(AActor* Actor, float TrailSeconds = 0.06f, float Duration = 0.f);
+
+	/**
+	 * Holds a full-strength dash trail on the actor until StopOutlineSmear, for tuning the smear look on things that
+	 * stand still. The trail runs from TrailOffset (actor-local, from the middle of the outlined mesh) to the mesh.
+	 * Uses one of the reserved smear slots, like a dash.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Oxi|Outlines")
+	static bool StartOutlineHeldSmear(AActor* Actor, FVector TrailOffset);
 
 	UFUNCTION(BlueprintCallable, Category = "Oxi|Outlines")
 	static void StopOutlineSmear(AActor* Actor);
