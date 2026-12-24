@@ -17,9 +17,9 @@ static TAutoConsoleVariable<bool> CVarGodMode(
 
 /** Enables heath regen. */
 static TAutoConsoleVariable<bool> CVarHealthRegen(
-	TEXT("oxi.debug.Regen"),
+	TEXT("oxi.debug.HealthRegen"),
 	1,
-	TEXT("Toggles god mode"),
+	TEXT("Toggles health regeneration."),
 	ECVF_Cheat
 );
 
