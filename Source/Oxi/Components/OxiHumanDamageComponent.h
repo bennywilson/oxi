@@ -34,10 +34,6 @@ class OXI_API UOxiPlayerDamageComponent : public UOxiDamageComponent
 public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	/** Multiplier on incoming damage. 0 is invulnerable, 1 is full damage. */
-	UPROPERTY(Transient, BlueprintReadWrite, Category = "Oxi Damage")
-	float DamageScale = 1.0f;
-
 protected:
 	virtual float TakeDamage(const FOxiDamageInfo& DamageInfo) override;
 

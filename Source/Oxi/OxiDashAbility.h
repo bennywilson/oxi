@@ -22,10 +22,6 @@ struct FOxiDashSettings
 	/** How long the dash takes to cover Distance. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.01", Units = "s"))
 	float Duration = 0.1f;
-
-	/** Fraction of damage taken during the dash. 0 is invulnerable, 1 is full damage. Needs a UOxiPlayerDamageComponent on the owner. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float DamageMultiplier = 0.0f;
 };
 
 class UOxiDashAbility;
@@ -33,8 +29,8 @@ class UOxiDashAbility;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOxiDashStartedSignature, UOxiDashAbility*, Dash, FVector, StartLocation, FVector, TargetEndLocation);
 
 /**
- * A quick horizontal move. Player-controlled owners are driven by the character movement component. Other owners
- * teleport and leave an outline smear. Starts only through TryDash. StartAbility and CanStartAbility return Blocked.
+ * A quick horizontal move. Player-controlled owners are driven by the character movement component. Other owners teleport and leave an outline smear.
+ * Starts only through TryDash. StartAbility and CanStartAbility return Blocked.
  */
 UCLASS(Blueprintable, ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class OXI_API UOxiDashAbility : public UOxiAbility
@@ -44,7 +40,7 @@ class OXI_API UOxiDashAbility : public UOxiAbility
 public:
 	UOxiDashAbility();
 
-	/** Dashes along Direction in 2D. Returns Blocked when Direction has no horizontal part. */
+	/** Dashes along Direction in 2D. Returns Blocked when Direction has no horizontal part, or when a teleporting owner has no room at the end. */
 	UFUNCTION(BlueprintCallable)
 	EOxiAbilityFailReason TryDash(FVector Direction);
 

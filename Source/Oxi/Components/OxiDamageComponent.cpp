@@ -1,6 +1,7 @@
 // ELP 2020
 
 #include "OxiDamageComponent.h"
+#include "OxiAbility.h"
 
 //DECLARE_MULTICAST_DELEGATE_ThreeParams(FDamageComponentOnDeath, UOxiDamageComponent* const, class AActor* const, class AActor* const, 
 
@@ -72,6 +73,28 @@ void UOxiDamageComponent::BroadcastDeath()
 {
 //	void OnDeath() const;
 
+}
+
+/**
+ *
+ */
+float UOxiDamageComponent::GetAbilityDamageScale() const
+{
+	float Scale = 1.0f;
+
+	if (const AActor* const Owner = GetOwner())
+	{
+		TInlineComponentArray<UOxiAbility*> Abilities(Owner);
+		for (const UOxiAbility* const Ability : Abilities)
+		{
+			if (Ability->IsRunning())
+			{
+				Scale *= Ability->GetDamageScale();
+			}
+		}
+	}
+
+	return Scale;
 }
 
 /**

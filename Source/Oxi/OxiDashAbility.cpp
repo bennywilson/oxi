@@ -4,7 +4,6 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
-#include "Components/OxiHumanDamageComponent.h"
 #include "Rendering/OxiOutlineSubsystem.h"
 
 /**
@@ -17,6 +16,7 @@ UOxiDashAbility::UOxiDashAbility()
 	MinCoolDownSec = 1.5f;
 	MaxCoolDownSec = 1.5f;
 	SecondsBetweenCharges = 0.2f;
+	DamageScale = 0.0f;
 }
 
 /**
@@ -55,6 +55,16 @@ EOxiAbilityFailReason UOxiDashAbility::NativeCanStartAbility() const
 		return EOxiAbilityFailReason::Blocked;
 	}
 
+	const ACharacter* const Owner = CastChecked<ACharacter>(GetOwner());
+	if (!Owner->IsPlayerControlled())
+	{
+		FVector TeleportSpot = Owner->GetActorLocation() + PendingDirection * DashSettings.Distance;
+		if (!GetWorld()->FindTeleportSpot(Owner, TeleportSpot, Owner->GetActorRotation()))
+		{
+			return EOxiAbilityFailReason::Blocked;
+		}
+	}
+
 	return EOxiAbilityFailReason::Succeeded;
 }
 
@@ -80,17 +90,20 @@ void UOxiDashAbility::NativeStartAbility()
 		TSharedPtr<FRootMotionSource_ConstantForce> Force = MakeShared<FRootMotionSource_ConstantForce>();
 		Force->Force = Direction * (DashSettings.Distance / Duration);
 		Force->Duration = Duration;
-		Force->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
+		Force->Settings.SetFlag(ERootMotionSourceSettingsFlags::IgnoreZAccumulate);
+		// ClampVelocity limits horizontal speed and only upward vertical speed, so a fall keeps its speed.
+		Force->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::ClampVelocity;
+		Force->FinishVelocityParams.ClampVelocity = Movement->GetMaxSpeed();
 		RootMotionSourceID = Movement->ApplyRootMotionSource(Force);
 	}
 	else if (Owner->TeleportTo(TargetEndLocation, Owner->GetActorRotation()))
 	{
 		UOxiOutlineLibrary::StartOutlineSmear(Owner, StartLocation, Duration);
 	}
-
-	if (UOxiPlayerDamageComponent* const DamageComp = Owner->FindComponentByClass<UOxiPlayerDamageComponent>())
+	else
 	{
-		DamageComp->DamageScale = DashSettings.DamageMultiplier;
+		StopAbility(EOxiAbilityStopReason::Cancelled);
+		return;
 	}
 
 	OnDashStarted.Broadcast(this, StartLocation, TargetEndLocation);
@@ -101,8 +114,8 @@ void UOxiDashAbility::NativeStartAbility()
  */
 void UOxiDashAbility::NativeStopAbility(const EOxiAbilityStopReason stopReason)
 {
-	// A dash that runs its full time is ended by the movement component itself. Only cut it short when cancelled.
-	if (stopReason != EOxiAbilityStopReason::Finished && RootMotionSourceID != (uint16)ERootMotionSourceID::Invalid)
+	// A dash that runs its full time is ended by the movement component itself.
+	if (!HasDurationElapsed() && RootMotionSourceID != (uint16)ERootMotionSourceID::Invalid)
 	{
 		if (UCharacterMovementComponent* const Movement = GetOwnerMovement())
 		{
@@ -111,12 +124,4 @@ void UOxiDashAbility::NativeStopAbility(const EOxiAbilityStopReason stopReason)
 	}
 
 	RootMotionSourceID = (uint16)ERootMotionSourceID::Invalid;
-
-	if (const AActor* const Owner = GetOwner())
-	{
-		if (UOxiPlayerDamageComponent* const DamageComp = Owner->FindComponentByClass<UOxiPlayerDamageComponent>())
-		{
-			DamageComp->DamageScale = 1.0f;
-		}
-	}
 }

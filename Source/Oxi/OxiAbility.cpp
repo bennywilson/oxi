@@ -40,6 +40,7 @@ void UOxiAbility::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (UWorld* const World = GetWorld())
 	{
+		StopAbility(EOxiAbilityStopReason::Cancelled);
 		World->GetTimerManager().ClearAllTimersForObject(this);
 	}
 
@@ -84,6 +85,7 @@ EOxiAbilityFailReason UOxiAbility::StartAbility()
 	}
 
 	bIsRunning = true;
+	bDurationElapsed = false;
 	AbilityStartTimeSec = GetWorld()->GetTimeSeconds();
 	AbilityDurationSec = GetRunDuration();
 
@@ -103,7 +105,7 @@ EOxiAbilityFailReason UOxiAbility::StartAbility()
 		else
 		{
 			// SetTimer ignores a zero rate.
-			StopAbility(EOxiAbilityStopReason::Finished);
+			OnDurationFinished();
 		}
 	}
 
@@ -115,6 +117,7 @@ EOxiAbilityFailReason UOxiAbility::StartAbility()
  */
 void UOxiAbility::OnDurationFinished()
 {
+	bDurationElapsed = true;
 	StopAbility(EOxiAbilityStopReason::Finished);
 }
 
@@ -182,29 +185,6 @@ void UOxiAbility::OnRechargeFinished()
 	}
 
 	StartRechargeIfNeeded();
-}
-
-/**
- *
- */
-EOxiAbilityState UOxiAbility::GetAbilityState() const
-{
-	if (bIsRunning)
-	{
-		return EOxiAbilityState::Running;
-	}
-
-	if (AvailableUses <= 0)
-	{
-		return EOxiAbilityState::CoolDown;
-	}
-
-	if (GetWorld()->GetTimeSeconds() < NextUseAllowedTimeSec)
-	{
-		return EOxiAbilityState::ChargeCoolDown;
-	}
-
-	return EOxiAbilityState::Ready;
 }
 
 /**

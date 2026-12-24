@@ -11,20 +11,6 @@
  *
  */
 UENUM(BlueprintType)
-enum class EOxiAbilityState : uint8
-{
-	Ready,
-	// Out of charges, waiting for one to come back
-	CoolDown,
-	Running,
-	// Has a charge, but SecondsBetweenCharges hasn't passed since the last use ended
-	ChargeCoolDown
-};
-
-/**
- *
- */
-UENUM(BlueprintType)
 enum class EOxiAbilityFailReason : uint8
 {
 	Succeeded,
@@ -82,7 +68,9 @@ public:
 
 	EOxiAbilityType GetAbilityType() const { return AbilityType; }
 
-	EOxiAbilityState GetAbilityState() const;
+	bool IsRunning() const { return bIsRunning; }
+
+	float GetDamageScale() const { return DamageScale; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -99,6 +87,9 @@ protected:
 
 	/** Seconds this use runs before it finishes by itself. 0 or less finishes it right after it starts. */
 	virtual float GetRunDuration() const { return FMath::RandRange(MinDurationSec, MaxDurationSec); }
+
+	/** Whether the current or most recent use ran for its full duration. */
+	bool HasDurationElapsed() const { return bDurationElapsed; }
 
 	UFUNCTION(BlueprintImplementableEvent)
 	void StartAbility_Internal();
@@ -135,6 +126,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float SecondsBetweenCharges;
 
+	/** Multiplier on damage the owner takes while this ability runs. 0 is invulnerable, 1 is full damage. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0.0"))
+	float DamageScale = 1.0f;
+
 	UPROPERTY(Transient)
 	float AbilityStartTimeSec;
 
@@ -154,6 +149,7 @@ private:
 
 	int32 AvailableUses = 0;
 	bool bIsRunning = false;
+	bool bDurationElapsed = false;
 	double NextUseAllowedTimeSec = 0.0;
 
 	FTimerHandle DurationTimerHandle;

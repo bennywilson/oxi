@@ -181,6 +181,9 @@ protected:
 
 	void BroadcastDeath();
 
+	/** Product of the DamageScale of the owner's running abilities. 1 when none are running. */
+	float GetAbilityDamageScale() const;
+
 protected:
 	TArray<USkeletalMeshComponent*>& GetSkeletalMeshes() { return SkeletalMeshes; }
 

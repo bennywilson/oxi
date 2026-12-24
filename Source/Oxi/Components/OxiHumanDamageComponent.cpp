@@ -42,8 +42,18 @@ void UOxiHumanDamageComponent::BeginPlay()
 /**
  *
  */
-float UOxiHumanDamageComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
+float UOxiHumanDamageComponent::TakeDamage(const FOxiDamageInfo& InDamageInfo)
 {
+	// A zero scale ignores the hit, including hit effects.
+	const float DamageScale = GetAbilityDamageScale();
+	if (DamageScale <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	FOxiDamageInfo DamageInfo = InDamageInfo;
+	DamageInfo.DamageAmount *= DamageScale;
+
 	Super::TakeDamage(DamageInfo);
 
 	float DamageAmount = DamageInfo.DamageAmount;
@@ -277,6 +287,7 @@ float UOxiPlayerDamageComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
 	}
 
 	// A zero scale ignores the hit, including hit effects.
+	const float DamageScale = GetAbilityDamageScale();
 	if (DamageScale <= 0.0f)
 	{
 		return 0.0f;
