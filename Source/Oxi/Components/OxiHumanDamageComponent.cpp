@@ -276,14 +276,23 @@ float UOxiPlayerDamageComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
 		return 0.0f;
 	}
 
-	CurrentHealth -= DamageInfo.DamageAmount;
+	// A zero scale ignores the hit, including hit effects.
+	if (DamageScale <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	FOxiDamageInfo ScaledDamageInfo = DamageInfo;
+	ScaledDamageInfo.DamageAmount *= DamageScale;
+
+	CurrentHealth -= ScaledDamageInfo.DamageAmount;
 
 	if (CurrentHealth <= 0.0f)
 	{
-		OnDeath.Broadcast(this, GetOwner(), DamageInfo.DamageCauser, EWoundLevel::None);
+		OnDeath.Broadcast(this, GetOwner(), ScaledDamageInfo.DamageCauser, EWoundLevel::None);
 	}
 
-	OnTakeDamage.Broadcast(GetOwner(), DamageInfo);
+	OnTakeDamage.Broadcast(GetOwner(), ScaledDamageInfo);
 
 	LastDamageTime = GetWorld()->GetTimeSeconds();
 	return 0.0f;

@@ -27,9 +27,23 @@ void UOxiAbility::BeginPlay()
 	Super::BeginPlay();
 	check(MinCoolDownSec >= 0 && MaxCoolDownSec >= MinCoolDownSec);
 
-	AbilityState = EOxiAbilityState::Ready;
-	CurrentNumOfCharges = MaxNumCharges;
+	bIsRunning = false;
+	NextUseAllowedTimeSec = 0.0;
+	SetAvailableUses(GetMaxUses());
 	SetActive(false);
+}
+
+/**
+ *
+ */
+void UOxiAbility::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* const World = GetWorld())
+	{
+		World->GetTimerManager().ClearAllTimersForObject(this);
+	}
+
+	Super::EndPlay(EndPlayReason);
 }
 
 /**
@@ -43,37 +57,55 @@ void UOxiAbility::TickComponent(float DeltaTime, ELevelTick TickType, FActorComp
 /**
  *
  */
-EOxiAbilityFailReason UOxiAbility::StartAbility()
+EOxiAbilityFailReason UOxiAbility::CanStartAbility() const
 {
-	if (AbilityState == EOxiAbilityState::CoolDown || AbilityState == EOxiAbilityState::ChargeCoolDown)
-	{
-		return EOxiAbilityFailReason::CoolDown;
-	}
-
-	if (AbilityState == EOxiAbilityState::Running)
+	if (bIsRunning)
 	{
 		return EOxiAbilityFailReason::AlreadyRunning;
 	}
 
+	if (AvailableUses <= 0 || GetWorld()->GetTimeSeconds() < NextUseAllowedTimeSec)
+	{
+		return EOxiAbilityFailReason::CoolDown;
+	}
+
+	return NativeCanStartAbility();
+}
+
+/**
+ *
+ */
+EOxiAbilityFailReason UOxiAbility::StartAbility()
+{
+	const EOxiAbilityFailReason failReason = CanStartAbility();
+	if (failReason != EOxiAbilityFailReason::Succeeded)
+	{
+		return failReason;
+	}
+
+	bIsRunning = true;
 	AbilityStartTimeSec = GetWorld()->GetTimeSeconds();
-	AbilityState = EOxiAbilityState::Running;
+	AbilityDurationSec = GetRunDuration();
 
-	DurationTimerDelegate.BindUFunction(this, FName("StopAbility"), EOxiAbilityStopReason::Finished);
+	SetAvailableUses(AvailableUses - 1);
+	StartRechargeIfNeeded();
 
-	if (DurationTimerHandle.IsValid())
-	{
-		GetWorld()->GetTimerManager().ClearTimer(DurationTimerHandle);
-	}
-
-	AbilityDurationSec = FMath::RandRange(MinDurationSec, MaxDurationSec);
-	GetWorld()->GetTimerManager().SetTimer(DurationTimerHandle, DurationTimerDelegate, AbilityDurationSec, false);
-
-	if (MaxNumCharges > 0)
-	{
-		CurrentNumOfCharges--;
-	}
-
+	NativeStartAbility();
 	StartAbility_Internal();
+
+	// The start events above may already have stopped it.
+	if (bIsRunning)
+	{
+		if (AbilityDurationSec > 0.0f)
+		{
+			GetWorld()->GetTimerManager().SetTimer(DurationTimerHandle, this, &UOxiAbility::OnDurationFinished, AbilityDurationSec, false);
+		}
+		else
+		{
+			// SetTimer ignores a zero rate.
+			StopAbility(EOxiAbilityStopReason::Finished);
+		}
+	}
 
 	return EOxiAbilityFailReason::Succeeded;
 }
@@ -81,68 +113,98 @@ EOxiAbilityFailReason UOxiAbility::StartAbility()
 /**
  *
  */
+void UOxiAbility::OnDurationFinished()
+{
+	StopAbility(EOxiAbilityStopReason::Finished);
+}
+
+/**
+ *
+ */
 void UOxiAbility::StopAbility(const EOxiAbilityStopReason stopReason)
 {
+	if (!bIsRunning)
+	{
+		return;
+	}
+
+	bIsRunning = false;
+	GetWorld()->GetTimerManager().ClearTimer(DurationTimerHandle);
+	NextUseAllowedTimeSec = GetWorld()->GetTimeSeconds() + FMath::Max(SecondsBetweenCharges, 0.0f);
+
+	NativeStopAbility(stopReason);
 	StopAbility_Internal(stopReason);
 
-	if (CurrentNumOfCharges > 0)
-	{ 
-		if (SecondsBetweenCharges > 0)
-		{
-			AbilityState = EOxiAbilityState::ChargeCoolDown;
-			ChargeCoolDownTimerDelegate.BindUFunction(this, FName("ChargeCoolDownFinishedCB"));
-
-			if (ChargeCoolDownTimerHandle.IsValid())
-			{
-				GetWorld()->GetTimerManager().ClearTimer(ChargeCoolDownTimerHandle);
-			}
-			GetWorld()->GetTimerManager().SetTimer(ChargeCoolDownTimerHandle, ChargeCoolDownTimerDelegate, SecondsBetweenCharges, false);
-		}
-		else
-		{
-			AbilityState = EOxiAbilityState::Ready;
-		}
-	}
-	else
-	{
-		const float coolDownTime = FMath::RandRange(MinCoolDownSec, MaxCoolDownSec);
-		if (coolDownTime > 0)
-		{
-			AbilityState = EOxiAbilityState::CoolDown;
-			CoolDownTimerDelegate.BindUFunction(this, FName("CooldownFinishedCB"));
-
-			if (CoolDownTimerHandle.IsValid())
-			{
-				GetWorld()->GetTimerManager().ClearTimer(CoolDownTimerHandle);
-			}
-
-			CoolDownStartTime = GetWorld()->GetTimeSeconds();
-			GetWorld()->GetTimerManager().SetTimer(CoolDownTimerHandle, CoolDownTimerDelegate, coolDownTime, false);
-
-		}
-		else
-		{
-			AbilityState = EOxiAbilityState::Ready;
-		}
-	}
 	AbilityStartTimeSec = 0;
 }
 
 /**
  *
  */
-void UOxiAbility::CoolDownFinishedCB()
+void UOxiAbility::SetAvailableUses(const int32 NewAvailableUses)
 {
-	AbilityState = EOxiAbilityState::Ready;
-	CoolDownFinished_Internal();
+	AvailableUses = FMath::Clamp(NewAvailableUses, 0, GetMaxUses());
+	CurrentNumOfCharges = (MaxNumCharges > 0) ? AvailableUses : 0;
 }
 
 /**
  *
  */
-void UOxiAbility::ChargeCoolDownFinishedCB()
+void UOxiAbility::StartRechargeIfNeeded()
 {
-	AbilityState = EOxiAbilityState::Ready;
+	FTimerManager& TimerManager = GetWorld()->GetTimerManager();
+	if (AvailableUses >= GetMaxUses() || TimerManager.IsTimerActive(RechargeTimerHandle))
+	{
+		return;
+	}
+
+	const float RechargeSec = FMath::RandRange(MinCoolDownSec, MaxCoolDownSec);
+	if (RechargeSec <= 0.0f)
+	{
+		OnRechargeFinished();
+		return;
+	}
+
+	TimerManager.SetTimer(RechargeTimerHandle, this, &UOxiAbility::OnRechargeFinished, RechargeSec, false);
+}
+
+/**
+ *
+ */
+void UOxiAbility::OnRechargeFinished()
+{
+	const bool bWasEmpty = (AvailableUses == 0);
+	SetAvailableUses(AvailableUses + 1);
+
+	if (bWasEmpty)
+	{
+		CoolDownFinished_Internal();
+	}
+
+	StartRechargeIfNeeded();
+}
+
+/**
+ *
+ */
+EOxiAbilityState UOxiAbility::GetAbilityState() const
+{
+	if (bIsRunning)
+	{
+		return EOxiAbilityState::Running;
+	}
+
+	if (AvailableUses <= 0)
+	{
+		return EOxiAbilityState::CoolDown;
+	}
+
+	if (GetWorld()->GetTimeSeconds() < NextUseAllowedTimeSec)
+	{
+		return EOxiAbilityState::ChargeCoolDown;
+	}
+
+	return EOxiAbilityState::Ready;
 }
 
 /**
@@ -150,23 +212,13 @@ void UOxiAbility::ChargeCoolDownFinishedCB()
  */
 float UOxiAbility::GetNormalizedRunningTime()
 {
-	if (AbilityState == EOxiAbilityState::Ready)
+	if (!bIsRunning || AbilityDurationSec <= 0.0f)
 	{
-		return 0.0f;
-	}
-
-	if (AbilityState == EOxiAbilityState::CoolDown)
-	{
-		return 1.0f;
-	}
-
-	if (AbilityDurationSec <= 0.0f)
-	{
-		return 1.0f;
+		return bIsRunning ? 1.0f : 0.0f;
 	}
 
 	const float curTime = GetWorld()->GetTimeSeconds();
-	return (curTime - AbilityStartTimeSec) / AbilityDurationSec;
+	return FMath::Clamp((curTime - AbilityStartTimeSec) / AbilityDurationSec, 0.0f, 1.0f);
 }
 
 /**
@@ -200,7 +252,7 @@ void UOxiAbilitySystem::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 const UOxiAbility* UOxiAbilitySystem::GetAbilityByType(const EOxiAbilityType abilityType)
 {
 	for (int i = 0; i < AbilitiesList.Num(); i++)
-	{ 
+	{
 		const UOxiAbility* const curAbility = AbilitiesList[i];
 		if (curAbility->GetAbilityType() == abilityType)
 		{

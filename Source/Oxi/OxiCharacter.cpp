@@ -19,6 +19,7 @@
 #include "OxiCheatManager.h"
 #include "OxiGameMode.h"
 #include "Components/OxiHumanDamageComponent.h"
+#include "OxiDashAbility.h"
 #include "OxiWeapon.h"
 #include <KismetTraceUtils.h>
 
@@ -245,6 +246,8 @@ AOxiFirstPersonCharacter::AOxiFirstPersonCharacter()
 	Mesh1P->SetRelativeRotation(FRotator(1.9f, -19.19f, 5.2f));
 	Mesh1P->SetRelativeLocation(FVector(-0.5f, -4.4f, -155.7f));
 
+	DashAbility = CreateDefaultSubobject<UOxiDashAbility>(TEXT("DashAbility"));
+
 	// Default offset from the character location for projectiles to spawn
 	GunOffset = FVector(100.0f, 0.0f, 10.0f);
 
@@ -388,6 +391,11 @@ void AOxiFirstPersonCharacter::SetupPlayerInputComponent(class UInputComponent* 
 		EnhancedInputComponent->BindAction(SwapWeaponAction, ETriggerEvent::Triggered, this, &AOxiFirstPersonCharacter::TrySwitchWeapon);
 		EnhancedInputComponent->BindAction(AimDownSightsAction, ETriggerEvent::Ongoing, this, &AOxiFirstPersonCharacter::StartADS);
 		EnhancedInputComponent->BindAction(AimDownSightsAction, ETriggerEvent::Completed, this, &AOxiFirstPersonCharacter::EndADS);
+
+		if (DashAction != nullptr)
+		{
+			EnhancedInputComponent->BindAction(DashAction, ETriggerEvent::Started, this, &AOxiFirstPersonCharacter::OnDash);
+		}
 	}
 	else
 	{
@@ -404,6 +412,30 @@ void AOxiFirstPersonCharacter::OnStartFire(const FInputActionValue& Value)
 void AOxiFirstPersonCharacter::OnStopFire(const FInputActionValue& Value)
 {
 	IsFireDown = false;
+}
+
+void AOxiFirstPersonCharacter::OnDash(const FInputActionValue& Value)
+{
+	if (DashAbility == nullptr || GetOxiPlayerState() == OxiPlayerState::Interacting)
+	{
+		return;
+	}
+
+	const UOxiDamageComponent* const DamageComp = FindComponentByClass<UOxiDamageComponent>();
+	if (DamageComp != nullptr && !DamageComp->IsAlive())
+	{
+		return;
+	}
+
+	// Movement input is already relative to where the player faces. This frame's input may not have arrived yet,
+	// so fall back to last frame's.
+	FVector DashDirection = GetPendingMovementInputVector();
+	if (DashDirection.IsNearlyZero())
+	{
+		DashDirection = GetLastMovementInputVector();
+	}
+
+	DashAbility->TryDash(DashDirection);
 }
 
 void AOxiFirstPersonCharacter::OnInteraction(const FInputActionValue& Value)
