@@ -63,6 +63,10 @@ public:
 	UFUNCTION(BlueprintPure)
 	EOxiAbilityFailReason CanStartAbility() const;
 
+	/** Available uses plus the recharged fraction of the next use. Ranges from 0 to MaxNumCharges, or 0 to 1 when MaxNumCharges is 0. */
+	UFUNCTION(BlueprintPure)
+	float GetChargeLevel() const;
+
 	UFUNCTION(BlueprintCallable)
 	float GetNormalizedRunningTime();
 

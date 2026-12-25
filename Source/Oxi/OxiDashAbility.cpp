@@ -12,7 +12,7 @@
 UOxiDashAbility::UOxiDashAbility()
 {
 	AbilityType = EOxiAbilityType::Dash;
-	MaxNumCharges = 2;
+	MaxNumCharges = 3;
 	MinCoolDownSec = 1.5f;
 	MaxCoolDownSec = 1.5f;
 	SecondsBetweenCharges = 0.2f;

@@ -76,6 +76,18 @@ EOxiAbilityFailReason UOxiAbility::CanStartAbility() const
 /**
  *
  */
+float UOxiAbility::GetChargeLevel() const
+{
+	// GetTimerRate returns -1 for a timer that isn't running.
+	const FTimerManager& TimerManager = GetWorld()->GetTimerManager();
+	const float RechargeSec = TimerManager.GetTimerRate(RechargeTimerHandle);
+	const float RechargedFraction = (RechargeSec > 0.0f) ? TimerManager.GetTimerElapsed(RechargeTimerHandle) / RechargeSec : 0.0f;
+	return AvailableUses + FMath::Clamp(RechargedFraction, 0.0f, 1.0f);
+}
+
+/**
+ *
+ */
 EOxiAbilityFailReason UOxiAbility::StartAbility()
 {
 	const EOxiAbilityFailReason failReason = CanStartAbility();
@@ -176,6 +188,9 @@ void UOxiAbility::StartRechargeIfNeeded()
  */
 void UOxiAbility::OnRechargeFinished()
 {
+	// A timer counts as active while its own callback runs.
+	GetWorld()->GetTimerManager().ClearTimer(RechargeTimerHandle);
+
 	const bool bWasEmpty = (AvailableUses == 0);
 	SetAvailableUses(AvailableUses + 1);
 
