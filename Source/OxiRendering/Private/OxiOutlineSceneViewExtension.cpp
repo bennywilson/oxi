@@ -190,6 +190,17 @@ void FOxiOutlineSceneViewExtension::SetSmears_GameThread(TArray<FOxiOutlineSmear
 		});
 }
 
+void FOxiOutlineSceneViewExtension::SetScreenSmear_GameThread(const FOxiScreenSmear& InScreenSmear)
+{
+	check(IsInGameThread());
+
+	ENQUEUE_RENDER_COMMAND(OxiSetScreenSmear)(
+		[this, KeepAlive = AsShared(), InScreenSmear](FRHICommandListImmediate&)
+		{
+			ScreenSmear_RenderThread = InScreenSmear;
+		});
+}
+
 bool FOxiOutlineSceneViewExtension::IsActiveThisFrame_Internal(const FSceneViewExtensionContext& Context) const
 {
 	return bHasStyles && CVarOxiOutlines.GetValueOnGameThread() != 0;

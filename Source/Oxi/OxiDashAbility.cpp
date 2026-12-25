@@ -3,6 +3,7 @@
 #include "OxiDashAbility.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/RootMotionSource.h"
 #include "Rendering/OxiOutlineSubsystem.h"
 
@@ -95,6 +96,8 @@ void UOxiDashAbility::NativeStartAbility()
 		Force->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::ClampVelocity;
 		Force->FinishVelocityParams.ClampVelocity = Movement->GetMaxSpeed();
 		RootMotionSourceID = Movement->ApplyRootMotionSource(Force);
+
+		UOxiOutlineLibrary::StartScreenSmear(Cast<APlayerController>(Owner->GetController()), Duration);
 	}
 	else if (Owner->TeleportTo(TargetEndLocation, Owner->GetActorRotation()))
 	{

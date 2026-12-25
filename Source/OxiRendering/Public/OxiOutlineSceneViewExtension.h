@@ -71,6 +71,21 @@ struct FOxiOutlineSmear
 };
 
 /**
+ * A smear over the whole view. Each pixel streaks toward where its surface projects from CameraStart with the
+ * view's current rotation.
+ */
+struct FOxiScreenSmear
+{
+	FVector CameraStart = FVector::ZeroVector;	// world position the camera moved from
+	float Strength = 0.f;						// 0 to 1, 0 draws nothing
+	float MaxLength = 200.f;					// longest streak, px at the reference height
+	float Falloff = 1.5f;						// how fast a streak fades along its length
+	float Opacity = 1.f;						// streak opacity at its head
+	float NearDepth = 100.f;					// view depth (cm) inside which pixels neither smear nor feed streaks
+	float FarDepth = 5000.f;					// view depth (cm) beyond which pixels streak as if they were at it
+};
+
+/**
  * Post-process outlines driven by custom depth + custom stencil.
  * Runs before TSR/DOF/motion blur/bloom, so lines get anti-aliased with the scene, emissive lines bloom,
  * and after-DOF translucency (most particles) is composited over them.
@@ -91,6 +106,9 @@ public:
 
 	/** Game thread. Replaces the set of dash trails being drawn. */
 	void SetSmears_GameThread(TArray<FOxiOutlineSmear> InSmears);
+
+	/** Game thread. Replaces the screen smear. */
+	void SetScreenSmear_GameThread(const FOxiScreenSmear& InScreenSmear);
 
 	virtual void PreRenderViewFamily_RenderThread(FRDGBuilder& GraphBuilder, FSceneViewFamily& InViewFamily) override;
 	virtual void PrePostProcessPass_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View, const FPostProcessingInputs& Inputs) override;
@@ -125,6 +143,7 @@ private:
 	FOxiOutlineGlobals Globals_RenderThread;
 	float MaxStyleWidth_RenderThread = 0.f;
 	TArray<FOxiOutlineSmear> Smears_RenderThread;
+	FOxiScreenSmear ScreenSmear_RenderThread;
 
 	FVector4f FocusColor_RenderThread = FVector4f::Zero();	// rgb focus color, a emissive intensity
 	float FocusAmount_RenderThread = 0.f;

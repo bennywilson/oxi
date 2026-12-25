@@ -5,9 +5,12 @@
 #include "OxiOutlinePalette.h"
 #include "OxiOutlineSceneViewExtension.h"
 #include "OxiOutlineSettings.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
 #include "SceneViewExtension.h"
 
 UOxiOutlineSubsystem* UOxiOutlineSubsystem::Get()
@@ -30,6 +33,7 @@ void UOxiOutlineSubsystem::Deinitialize()
 {
 	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
 	ActiveSmears.Empty();
+	ScreenSmear = FScreenSmearState();
 	Extension.Reset();
 	Palette = nullptr;
 
@@ -311,6 +315,8 @@ void UOxiOutlineSubsystem::StopSmear(AActor* Actor)
 
 bool UOxiOutlineSubsystem::Tick(float DeltaSeconds)
 {
+	TickScreenSmear();
+
 	if (ActiveSmears.IsEmpty())
 	{
 		return true;
@@ -440,6 +446,91 @@ void UOxiOutlineSubsystem::PushSmears()
 	Extension->SetSmears_GameThread(MoveTemp(Smears));
 }
 
+bool UOxiOutlineSubsystem::StartScreenSmear(APlayerController* Player, float Duration)
+{
+	APlayerCameraManager* Camera = Player ? Player->PlayerCameraManager.Get() : nullptr;
+	const UWorld* World = Camera ? Camera->GetWorld() : nullptr;
+	if (!World || Duration <= 0.f || !Extension.IsValid())
+	{
+		return false;
+	}
+
+	const double Now = World->GetTimeSeconds();
+	if (ScreenSmear.Camera.Get() == Camera)
+	{
+		ScreenSmear.EndTime = FMath::Max(ScreenSmear.EndTime, Now + Duration);
+		return true;
+	}
+
+	ScreenSmear.Camera = Camera;
+	ScreenSmear.EndTime = Now + Duration;
+	ScreenSmear.History.Reset();
+	ScreenSmear.History.Add({ Now, Camera->GetCameraLocation() });
+	return true;
+}
+
+void UOxiOutlineSubsystem::TickScreenSmear()
+{
+	if (ScreenSmear.History.IsEmpty() || !Extension.IsValid())
+	{
+		return;
+	}
+
+	const APlayerCameraManager* Camera = ScreenSmear.Camera.Get();
+	const UWorld* World = Camera ? Camera->GetWorld() : nullptr;
+	const UOxiOutlineSettings* Settings = GetDefault<UOxiOutlineSettings>();
+	const double TrailSeconds = FMath::Max(Settings->ScreenSmearTrailSeconds, 0.01f);
+
+	const double Now = World ? World->GetTimeSeconds() : 0.0;
+	if (!World || Now >= ScreenSmear.EndTime + TrailSeconds)
+	{
+		StopScreenSmear();
+		return;
+	}
+
+	TArray<FCameraSample>& History = ScreenSmear.History;
+	if (Now > History.Last().Time)
+	{
+		History.Add({ Now, Camera->GetCameraLocation() });
+	}
+
+	const double TrailTime = Now - TrailSeconds;
+	int32 NumExpired = 0;
+	while (NumExpired + 1 < History.Num() && History[NumExpired + 1].Time <= TrailTime)
+	{
+		++NumExpired;
+	}
+	History.RemoveAt(0, NumExpired, EAllowShrinking::No);
+
+	FVector CameraStart = History[0].Location;
+	if (History.Num() > 1 && History[0].Time < TrailTime)
+	{
+		const FCameraSample& From = History[0];
+		const FCameraSample& To = History[1];
+		CameraStart = FMath::Lerp(From.Location, To.Location, (TrailTime - From.Time) / (To.Time - From.Time));
+	}
+
+	FOxiScreenSmear Smear;
+	Smear.CameraStart = CameraStart;
+	Smear.Strength = static_cast<float>(FMath::Clamp((ScreenSmear.EndTime + TrailSeconds - Now) / TrailSeconds, 0.0, 1.0));
+	Smear.MaxLength = Settings->ScreenSmearMaxLength;
+	Smear.Falloff = Settings->ScreenSmearFalloff;
+	Smear.Opacity = Settings->ScreenSmearOpacity;
+	Smear.NearDepth = Settings->ScreenSmearNearDepth;
+	Smear.FarDepth = Settings->ScreenSmearFarDepth;
+	Extension->SetScreenSmear_GameThread(Smear);
+}
+
+void UOxiOutlineSubsystem::StopScreenSmear()
+{
+	ScreenSmear = FScreenSmearState();
+
+	if (Extension.IsValid())
+	{
+		Extension->SetScreenSmear_GameThread(FOxiScreenSmear());
+	}
+}
+
 FVector UOxiOutlineSubsystem::GetSmearLocation(const FActiveSmear& Smear)
 {
 	// Follow the outlined component: a shell casing simulates physics on a child mesh while the actor's root,
@@ -543,6 +634,12 @@ void UOxiOutlineLibrary::StopOutlineSmear(AActor* Actor)
 	{
 		Subsystem->StopSmear(Actor);
 	}
+}
+
+bool UOxiOutlineLibrary::StartScreenSmear(APlayerController* Player, float Duration)
+{
+	UOxiOutlineSubsystem* Subsystem = UOxiOutlineSubsystem::Get();
+	return Subsystem ? Subsystem->StartScreenSmear(Player, Duration) : false;
 }
 
 void UOxiOutlineLibrary::ClearActorOutline(AActor* Actor)
