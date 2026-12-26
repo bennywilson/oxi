@@ -55,23 +55,23 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Screen Smear", meta = (ClampMin = 0.01, ForceUnits = "s"))
 	float ScreenSmearTrailSeconds = 0.05f;
 
-	/** Longest screen smear streak (px at ReferenceHeight). */
+	/** Longest screen smear (px at ReferenceHeight). */
 	UPROPERTY(Config, EditAnywhere, Category = "Screen Smear", meta = (ClampMin = 0))
 	float ScreenSmearMaxLength = 200.f;
 
-	/** How fast a streak fades along its length. Higher fades sooner. */
+	/** How fast a smear fades along its length. Higher fades sooner. */
 	UPROPERTY(Config, EditAnywhere, Category = "Screen Smear", meta = (ClampMin = 0.01))
 	float ScreenSmearFalloff = 1.5f;
 
-	/** Streak opacity at its head. */
+	/** Smear opacity at its head. */
 	UPROPERTY(Config, EditAnywhere, Category = "Screen Smear", meta = (ClampMin = 0, ClampMax = 1))
 	float ScreenSmearOpacity = 1.f;
 
-	/** View depth (cm) inside which pixels neither smear nor feed streaks. */
+	/** Pixels nearer than this view depth (cm) neither smear nor feed other smears. */
 	UPROPERTY(Config, EditAnywhere, Category = "Screen Smear", meta = (ClampMin = 0, ForceUnits = "cm"))
 	float ScreenSmearNearDepth = 100.f;
 
-	/** Pixels beyond this view depth (cm) streak as if they were at it. */
+	/** Pixels beyond this view depth (cm) smear as if they were at it. */
 	UPROPERTY(Config, EditAnywhere, Category = "Screen Smear", meta = (ClampMin = 1, ForceUnits = "cm"))
 	float ScreenSmearFarDepth = 5000.f;
 

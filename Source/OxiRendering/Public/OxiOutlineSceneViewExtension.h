@@ -71,24 +71,25 @@ struct FOxiOutlineSmear
 };
 
 /**
- * A smear over the whole view. Each pixel streaks toward where its surface projects from CameraStart with the
- * view's current rotation.
+ * A smear over the whole view. Each pixel smears toward where its surface reprojects when viewed from CameraStart.
+ * Reprojection keeps the current view rotation.
  */
 struct FOxiScreenSmear
 {
 	FVector CameraStart = FVector::ZeroVector;	// world position the camera moved from
-	float Strength = 0.f;						// 0 to 1, 0 draws nothing
-	float MaxLength = 200.f;					// longest streak, px at the reference height
-	float Falloff = 1.5f;						// how fast a streak fades along its length
-	float Opacity = 1.f;						// streak opacity at its head
-	float NearDepth = 100.f;					// view depth (cm) inside which pixels neither smear nor feed streaks
-	float FarDepth = 5000.f;					// view depth (cm) beyond which pixels streak as if they were at it
+	float Strength = 0.f;						// 0 to 1. 0 draws nothing.
+	float MaxLength = 200.f;					// longest smear (px at the reference height)
+	float Falloff = 1.5f;						// how fast a smear fades along its length
+	float Opacity = 1.f;						// smear opacity at its head
+	float NearDepth = 100.f;					// pixels nearer than this view depth (cm) neither smear nor feed other smears
+	float FarDepth = 5000.f;					// pixels beyond this view depth (cm) smear as if they were at it
 };
 
 /**
  * Post-process outlines driven by custom depth + custom stencil.
  * Runs before TSR/DOF/motion blur/bloom, so lines get anti-aliased with the scene, emissive lines bloom,
  * and after-DOF translucency (most particles) is composited over them.
+ * Also draws the screen smear after TSR and before bloom.
  */
 class OXIRENDERING_API FOxiOutlineSceneViewExtension : public FSceneViewExtensionBase
 {
@@ -132,9 +133,15 @@ private:
 
 	FScreenPassTexture Composite_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View, const struct FPostProcessMaterialInputs& Inputs);
 
+	/** True when the screen smear is on and the view is a perspective game view. Captures return false. */
+	bool ShouldDrawScreenSmear_RenderThread(const FSceneView& View) const;
+	FScreenPassTexture AddScreenSmearPass_RenderThread(
+		FRDGBuilder& GraphBuilder, const FSceneView& View, const struct FPostProcessMaterialInputs& Inputs);
+
 	TArray<FPendingOutline, TInlineAllocator<2>> PendingOutlines_RenderThread;
 
 	std::atomic<bool> bHasStyles = false;
+	std::atomic<bool> bScreenSmearActive = false;
 
 	FVector4f FocusColor_GameThread = FVector4f::Zero();
 	float FocusAmount_GameThread = 0.f;

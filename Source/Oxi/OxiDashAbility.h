@@ -29,7 +29,7 @@ class UOxiDashAbility;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOxiDashStartedSignature, UOxiDashAbility*, Dash, FVector, StartLocation, FVector, TargetEndLocation);
 
 /**
- * A quick horizontal move. Player-controlled owners are driven by the character movement component and smear the view.
+ * A quick horizontal move. Player-controlled owners move by root motion and smear the view.
  * Other owners teleport and leave an outline smear.
  * Starts only through TryDash. StartAbility and CanStartAbility return Blocked.
  */

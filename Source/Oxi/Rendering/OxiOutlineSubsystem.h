@@ -104,7 +104,7 @@ private:
 		/** World time (s) at which full strength ends. */
 		double EndTime = 0.0;
 
-		/** Oldest first, with at most one sample at or before the trail time. */
+		/** Oldest first. Holds at most one sample at or before the trail time. */
 		TArray<FCameraSample> History;
 	};
 
@@ -193,7 +193,7 @@ public:
 	static void StopOutlineSmear(AActor* Actor);
 
 	/**
-	 * Smears the whole view along the player camera's movement over the last ScreenSmearTrailSeconds, for Duration (s).
+	 * Smears the whole view for Duration (s). The smear follows the player camera's movement over the last ScreenSmearTrailSeconds.
 	 * Camera rotation never smears. A call while one runs extends it.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Oxi|Outlines")
