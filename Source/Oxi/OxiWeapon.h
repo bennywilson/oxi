@@ -42,6 +42,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|ADS", meta = (ClampMin = "5.0", ClampMax = "170.0"))
 	float ADSFieldOfView = 70.0f;
 
+	/** Returns true from the start of a reload until it completes. */
+	bool IsReloading() const { return bReloadInProgress; }
+
 protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
@@ -52,6 +55,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
 	int CurrentAmmoCount;
+
+	/** True from the start of a reload until it completes. The weapon Blueprint sets it. */
+	UPROPERTY(Transient, BlueprintReadWrite, Category = "Weapon")
+	bool bReloadInProgress = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
 	float WeaponDamage;

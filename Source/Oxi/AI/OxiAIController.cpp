@@ -2,6 +2,7 @@
 
 #include "AI/OxiAIController.h"
 #include "AI/OxiEnemyProfile.h"
+#include "AI/OxiThreatComponent.h"
 #include "Components/OxiDamageComponent.h"
 #include "Components/StateTreeAIComponent.h"
 #include "DrawDebugHelpers.h"
@@ -27,6 +28,8 @@ AOxiAIController::AOxiAIController(const FObjectInitializer& ObjectInitializer)
 {
 	StateTreeComponent = CreateDefaultSubobject<UStateTreeAIComponent>(TEXT("StateTreeComponent"));
 	StateTreeComponent->SetStartLogicAutomatically(false);
+
+	ThreatComponent = CreateDefaultSubobject<UOxiThreatComponent>(TEXT("ThreatComponent"));
 }
 
 #if WITH_GAMEPLAY_DEBUGGER
@@ -65,6 +68,8 @@ void AOxiAIController::OnPossess(APawn* InPawn)
 		DamageComp->OnDeath.AddUObject(this, &AOxiAIController::OnPawnDeath);
 	}
 
+	ThreatComponent->StartChecks(*PossessedPawn, *Profile);
+
 	StateTreeComponent->SetStateTreeReference(Profile->StateTreeRef);
 	StateTreeComponent->StartLogic();
 }
@@ -80,6 +85,8 @@ void AOxiAIController::OnUnPossess()
 		}
 	}
 
+	ThreatComponent->StopChecks();
+
 	Super::OnUnPossess();
 }
 
@@ -87,6 +94,7 @@ void AOxiAIController::OnPawnDeath(UOxiDamageComponent* const DamageComp, AActor
 	const EWoundLevel WoundLevel)
 {
 	DamageComp->OnDeath.RemoveAll(this);
+	ThreatComponent->StopChecks();
 	StateTreeComponent->StopLogic(TEXT("Death"));
 }
 

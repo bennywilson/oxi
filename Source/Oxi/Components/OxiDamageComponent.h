@@ -173,6 +173,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Oxi Character")
 	bool IsAlive() const { return CurrentHealth > 0; }
 
+	/** Returns current health as a fraction of base health (clamped to 0..1). 0 when base health is 0 or less. */
+	UFUNCTION(BlueprintPure, Category = "Oxi Character")
+	float GetHealthFraction() const { return (BaseHealth > 0.0f) ? FMath::Clamp(CurrentHealth / BaseHealth, 0.0f, 1.0f) : 0.0f; }
+
 	UFUNCTION(BlueprintCallable, Category = "Oxi Character")
 	void SetHealth(const float NewHealth);
 

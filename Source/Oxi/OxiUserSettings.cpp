@@ -7,12 +7,18 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Serialization/CustomVersion.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
 #include "UObject/ObjectSaveContext.h"
 
 namespace
 {
+	// Some light Blueprints are saved with this custom version. A package that names an unregistered custom version
+	// fails to load and is left out of the cook. Keep this registration even though nothing reads the version.
+	const FGuid OxiLightQualityVersionGuid(0x6B1E2F4A, 0x93C04D17, 0xA5E82B61, 0x0F7D3C98);
+	FCustomVersionRegistration GRegisterOxiLightQualityVersion(OxiLightQualityVersionGuid, 1, TEXT("OxiLightQualityVersion"));
+
 	// No asset references SCM_UserVolume, so it lives in /Game/Oxi/AlwaysCook, which DefaultGame.ini always cooks.
 	const TSoftObjectPtr<USoundMix> UserVolumeMix(FSoftObjectPath(TEXT("/Game/Oxi/AlwaysCook/SCM_UserVolume.SCM_UserVolume")));
 	const TSoftObjectPtr<USoundClass> SFXClass(FSoftObjectPath(TEXT("/Game/Oxi/Sounds/SC_SFX.SC_SFX")));

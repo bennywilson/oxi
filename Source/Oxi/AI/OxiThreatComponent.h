@@ -1,0 +1,133 @@
+// ELP 2026
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Components/OxiDamageComponent.h"
+#include "OxiThreatComponent.generated.h"
+
+class UOxiEnemyProfile;
+
+/** What an enemy knows about its threat. UOxiThreatComponent refreshes it every check. */
+USTRUCT(BlueprintType)
+struct FOxiThreatSnapshot
+{
+	GENERATED_BODY()
+
+	/** Actor the checks measure against. Null when there is no threat. Every other field then holds its default. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	TObjectPtr<APawn> Threat = nullptr;
+
+	/** Distance from the threat to the enemy (cm). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float Distance = 0.0f;
+
+	/** Threat's speed toward the enemy (cm/s). Negative when it moves away. The enemy's own movement doesn't count. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float ClosingSpeed = 0.0f;
+
+	/** Inside the profile's point-blank distance, or inside its close distance while closing faster than its close speed. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	bool bIsClose = false;
+
+	/** A trace from the threat's eyes reaches the enemy's collision center. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	bool bIsExposed = false;
+
+	/** Angle between the threat's view and the line from its eyes to the enemy's collision center (degrees, 0 to 180). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float AimAngle = 180.0f;
+
+	/** Time the enemy has stayed exposed inside the profile's aim angle (s). Drops to 0 when either stops. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float AimedTime = 0.0f;
+
+	/** AimedTime has reached the profile's aimed time. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	bool bIsAimedAt = false;
+
+	/** Time since the enemy last took damage (s). Negative when it hasn't taken any. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float TimeSinceHit = -1.0f;
+
+	/** The enemy took damage within the profile's just-hit time. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	bool bWasJustHit = false;
+
+	/** A trace from the enemy's eyes reaches the threat's collision center. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	bool bHasLineOfSight = false;
+
+	/** Enemy's health as a fraction of its base health (0 to 1). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float HealthFraction = 1.0f;
+
+	/** Enemy's dash charge level, as UOxiAbility::GetChargeLevel returns it. 0 when the enemy has no dash. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float DashChargeLevel = 0.0f;
+
+	/** Threat's health as a fraction of its base health (0 to 1). 1 when the threat has no damage component. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float ThreatHealthFraction = 1.0f;
+
+	/** Threat's dash charge level, as UOxiAbility::GetChargeLevel returns it. 0 when the threat has no dash. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float ThreatDashChargeLevel = 0.0f;
+
+	/** The threat is a player whose equipped weapon is reloading. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	bool bIsThreatReloading = false;
+};
+
+/**
+ * Measures the threat to the controlled enemy every CheckInterval seconds and keeps the result in a snapshot.
+ * The threat is the first player's pawn.
+ */
+UCLASS(ClassGroup = (AI))
+class OXI_API UOxiThreatComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UOxiThreatComponent();
+
+	/** Starts checks on InEnemy with InProfile's thresholds. The first check runs after a random delay of up to one interval. */
+	void StartChecks(APawn& InEnemy, const UOxiEnemyProfile& InProfile);
+
+	/** Stops checks and resets the snapshot to its defaults. */
+	void StopChecks();
+
+	/** Returns the result of the latest check. */
+	const FOxiThreatSnapshot& GetSnapshot() const { return Snapshot; }
+
+protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	void RunChecks();
+
+	UFUNCTION()
+	void OnEnemyTakeDamage(AActor* DamagedActor, FOxiDamageInfo DamageInfo);
+
+	// Seconds between checks
+	static constexpr float CheckInterval = 0.1f;
+
+	/** Result of the latest check. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Threat")
+	FOxiThreatSnapshot Snapshot;
+
+	UPROPERTY(Transient)
+	TObjectPtr<APawn> Enemy;
+
+	UPROPERTY(Transient)
+	TObjectPtr<const UOxiEnemyProfile> Profile;
+
+	/** World time of the previous check (s). */
+	double LastCheckTime = 0.0;
+
+	/** World time of the enemy's latest damage (s). Negative before any damage. */
+	double LastHitTime = -1.0;
+
+	FTimerHandle CheckTimerHandle;
+};

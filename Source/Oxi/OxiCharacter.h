@@ -156,6 +156,9 @@ public:
 	/** Returns FirstPersonCameraComponent subobject **/
 	FORCEINLINE class UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }
 
+	/** Returns true while the equipped weapon reloads. False with no weapon equipped. */
+	bool IsReloading() const { return EquippedItem != nullptr && EquippedItem->IsReloading(); }
+
 protected:
 	void OnStartFire(const struct FInputActionValue& Value);
 	void OnStopFire(const struct FInputActionValue& Value);
