@@ -3,13 +3,6 @@
 
 #include "OxiAbility.h"
 
-static TAutoConsoleVariable<int32> CVarAbilityDebug(
-	TEXT("oxi.abilityDebug"),
-	0,
-	TEXT("Show debug squad indo"),
-	ECVF_Cheat
-);
-
 /**
  *
  */
@@ -214,65 +207,4 @@ float UOxiAbility::GetNormalizedRunningTime()
 
 	const float curTime = GetWorld()->GetTimeSeconds();
 	return FMath::Clamp((curTime - AbilityStartTimeSec) / AbilityDurationSec, 0.0f, 1.0f);
-}
-
-/**
- *
- */
-UOxiAbilitySystem::UOxiAbilitySystem()
-{
-	PrimaryComponentTick.bCanEverTick = true;
-}
-
-/**
- *
- */
-void UOxiAbilitySystem::BeginPlay()
-{
-	Super::BeginPlay();
-
-}
-
-/**
- *
- */
-void UOxiAbilitySystem::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
-{
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-}
-
-/**
- *
- */
-const UOxiAbility* UOxiAbilitySystem::GetAbilityByType(const EOxiAbilityType abilityType)
-{
-	for (int i = 0; i < AbilitiesList.Num(); i++)
-	{
-		const UOxiAbility* const curAbility = AbilitiesList[i];
-		if (curAbility->GetAbilityType() == abilityType)
-		{
-			return curAbility;
-		}
-	}
-
-	return nullptr;
-}
-
-/**
- *
- */
-TArray<UOxiAbility*> UOxiAbilitySystem::GetAbilitiesByType(const EOxiAbilityType abilityType)
-{
-	TArray<UOxiAbility*> returnList;
-
-	for (int i = 0; i < AbilitiesList.Num(); i++)
-	{
-		UOxiAbility* const curAbility = AbilitiesList[i];
-		if (curAbility->GetAbilityType() == abilityType)
-		{
-			returnList.Add(curAbility);
-		}
-	}
-
-	return returnList;
 }

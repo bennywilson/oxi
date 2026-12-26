@@ -16,39 +16,6 @@ extern TAutoConsoleVariable<int32> CVarCoverDebug;
 extern TAutoConsoleVariable<int32> CVarCoverSpotDebug;
 extern TAutoConsoleVariable<int32> CVarEnableAI;
 
-/**
- *
- */
-UENUM(BlueprintType)
-enum class EOxiAICommand : uint8
-{
-	None,
-	TakeCover,
-	RushTarget,
-	FlankTarget,
-	HoldPosition,
-	Strafe,
-	Idle,
-};
-
-/**
- *
- */
-USTRUCT(BlueprintType)
-struct FOxiAICommandData
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	EOxiAICommand AICommand = EOxiAICommand::None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	AActor* Target = nullptr;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FVector TargetPosition = FVector(0.0f, 0.0f, 0.0f);
-};
-
 /** States of the soldier AnimBP. Values and names match the Blueprint enum HH_Soldier_AnimState. */
 UENUM()
 enum class EOxiSoldierAnimState : uint8
@@ -81,24 +48,6 @@ public:
 
 	virtual void BeginPlay() override;
 
-	UFUNCTION(BlueprintImplementableEvent, BlueprintCallable)
-	bool IssueAICommand(const FOxiAICommandData& CommandData);
-
-	UFUNCTION(BlueprintCallable)
-	bool IssueFutureAICommand(const FOxiAICommandData& CommandData, const float secondsInTheFuture);
-
-	UFUNCTION(BlueprintCallable)
-	bool HasReachedDestination();
-
-	UFUNCTION(BlueprintCallable)
-	FVector GetPathDestination();
-
-	UFUNCTION(BlueprintCallable)
-	AOxiCover* FindAndAcquireCover(AActor* const attacker, const FVector searchLocation = FVector::ZeroVector, const float searchRadius = 0.0f);
-
-	UFUNCTION(BlueprintImplementableEvent, BlueprintCallable)
-	AActor* GetEnemyTarget();
-
 	/** Returns this enemy's profile, or null if it has none. */
 	UOxiEnemyProfile* GetProfile() const { return Profile; }
 
@@ -113,19 +62,6 @@ public:
 	 * 1 blends fully to strafing right. Does nothing if the AnimBP has no RunBlend variable.
 	 */
 	void SetSoldierRunBlend(const float NewRunBlend);
-
-protected:
-	virtual void OnCoverProtectionLevelChanged(AOxiCover* const, EOxiCoverProtectionLevel) override;
-
-	UFUNCTION()
-	void DoFutureAICommandCallback(const FOxiAICommandData& CommandData);
-
-protected:
-	UPROPERTY(Transient, BlueprintReadWrite)
-	FOxiAICommandData CurrentAICommand;
-
-	FTimerDelegate FutureAICommandTimerDel;
-	FTimerHandle FutureAICommandTimerHandle;
 
 private:
 	/** Logs an error if the AnimBP's AnimState enum doesn't match EOxiSoldierAnimState by value and name. */

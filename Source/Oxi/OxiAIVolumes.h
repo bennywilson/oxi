@@ -93,9 +93,6 @@ protected:
 	UPROPERTY()
 	EAISpawnSquadTriggerCondition SpawnCondition;
 
-	UPROPERTY(EditAnywhere)
-	struct FOxiSquadBehaviorContexts BehaviorOverrides;
-
 	UPROPERTY(Transient)
 	class AOxiSquad* Squad;
 

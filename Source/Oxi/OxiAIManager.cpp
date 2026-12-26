@@ -6,8 +6,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "Components/OxiHumanDamageComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "AIController.h"
-#include "Navigation/PathFollowingComponent.h"
 #include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY(LogOxiAI);
@@ -213,126 +211,6 @@ void AOxiAICharacter::LogSoldierAnimStateMismatch() const
 
 	UE_CLOG(bMatches == false, LogOxiAI, Error, TEXT("%s doesn't match EOxiSoldierAnimState. Update the C++ enum to match it."),
 		*BlueprintEnum->GetName());
-}
-
-/**
- *
- */
-bool AOxiAICharacter::IssueFutureAICommand(const FOxiAICommandData& CommandData, const float secondsInTheFuture)
-{
-	FutureAICommandTimerDel.BindUFunction(this, FName("DoFutureAICommandCallback"), CommandData);
-
-	if (FutureAICommandTimerHandle.IsValid())
-	{
-		GetWorld()->GetTimerManager().ClearTimer(FutureAICommandTimerHandle);
-	}
-	GetWorld()->GetTimerManager().SetTimer(FutureAICommandTimerHandle, FutureAICommandTimerDel, secondsInTheFuture, false);
-
-	return true;
-}
-
-/**
- *
- */
-void AOxiAICharacter::DoFutureAICommandCallback(const FOxiAICommandData& CommandData)
-{
-	if (FutureAICommandTimerHandle.IsValid())
-	{
-		GetWorld()->GetTimerManager().ClearTimer(FutureAICommandTimerHandle);
-	}
-	IssueAICommand(CommandData);
-}
-
-/**
- *
- */
-bool AOxiAICharacter::HasReachedDestination()
-{
-	AAIController* const AIController = Cast<AAIController>(GetController());
-	check(AIController);
-
-	const UPathFollowingComponent* const PathComponent = AIController->GetPathFollowingComponent();
-	return PathComponent->DidMoveReachGoal();
-}
-
-/**
- *
- */
-FVector AOxiAICharacter::GetPathDestination()
-{
-	AAIController* const AIController = Cast<AAIController>(GetController());
-	check(AIController);
-
-	const UPathFollowingComponent* const PathComponent = AIController->GetPathFollowingComponent();
-	return PathComponent->GetPathDestination();
-}
-
-
-/**
- * 
- */
-AOxiCover* AOxiAICharacter::FindAndAcquireCover(AActor* const Attacker, const FVector searchLocation, const float searchRadius)
-{
-	if (Attacker == nullptr)
-	{
-		return nullptr;
-	}
-
-	UOxiAIManager* const aiMgr = GetOxiAIManager(this);
-	AOxiCover* coverToAcquire = nullptr;
-	if (searchRadius <= 0.0f)
-	{
-		coverToAcquire = aiMgr->FindNearestUnusedCover(GetActorLocation());
-	}
-	else
-	{
-		if (CVarCoverDebug.GetValueOnGameThread() > 0)
-		{
-			FVector upOffset(0.0f, 0.0f, 16.0f);
-			DrawDebugSphere(GetWorld(), searchLocation + upOffset, 16.0f, 16, FColor(255, 0, 255, 255), false, 5.0f);
-			DrawDebugCircle(GetWorld(), searchLocation + upOffset, searchRadius, 32, FColor(255, 0, 255, 255), false, 5.0f, 0U, 1.0f, FVector(0.0f, 1.0f, 0.0f), FVector(1.0f, 0.0f, 0.0f));
-		}
-
-		TArray<AOxiCover*> validCover;
-		aiMgr->FindCoverWithinRadius(validCover, searchLocation, searchRadius);
-		if (validCover.Num() > 0)
-		{
-			coverToAcquire = validCover[rand() % validCover.Num()];
-		}
-	}
-
-	if (coverToAcquire == nullptr)
-	{
-		return nullptr;
-	}
-
-	AcquireCover(coverToAcquire, Attacker->GetActorLocation());
-
-	return coverToAcquire;
-}
-
-/**
- *
- */
-void AOxiAICharacter::OnCoverProtectionLevelChanged(AOxiCover* const Cover, EOxiCoverProtectionLevel NewProtectionLevel)
-{
-	check(Cover);
-	if (NewProtectionLevel == EOxiCoverProtectionLevel::Broken)
-	{
-		// Cover is broken. Find new cover
-		ReleaseCover();
-		AOxiCover* const NearestCover = FindAndAcquireCover(GetEnemyTarget());
-		if (NearestCover != nullptr)
-		{
-			// Take Cover
-			FOxiAICommandData AICommandData;
-			AICommandData.AICommand = EOxiAICommand::TakeCover;
-			AICommandData.Target = NearestCover;// CurrentAICommand.Target;
-//			AICommandData.Goal = NearestCover;
-
-			IssueAICommand(AICommandData);
-		}
-	}
 }
 
 /**

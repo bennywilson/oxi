@@ -159,29 +159,3 @@ private:
 	FTimerHandle DurationTimerHandle;
 	FTimerHandle RechargeTimerHandle;
 };
-
-/**
- *
- */
-UCLASS(Blueprintable, ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
-class OXI_API UOxiAbilitySystem : public UActorComponent
-{
-	GENERATED_BODY()
-
-public:
-	UOxiAbilitySystem();
-
-	virtual void TickComponent(float deltaTime, ELevelTick tickType, FActorComponentTickFunction* thisTickFunction) override;
-
-	UFUNCTION(BlueprintCallable)
-	const UOxiAbility* GetAbilityByType(const EOxiAbilityType abilityType);
-
-	UFUNCTION(BlueprintCallable)
-	TArray<UOxiAbility*> GetAbilitiesByType(const EOxiAbilityType abilityType);
-
-protected:
-	virtual void BeginPlay() override;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (EditInline="true"))
-	TArray<UOxiAbility*> AbilitiesList;
-};

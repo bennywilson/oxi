@@ -114,7 +114,6 @@ bool AOxiCover::AddUser(AOxiCharacter* const NewUser)
 	//ensure(CurrentUsers.Num() == 0);
 	
 	CurrentUsers.Add(NewUser);
-	OnProtectionLevelChanged.AddUObject(NewUser, &AOxiCharacter::OnCoverProtectionLevelChanged);
 
 	return true;
 }
@@ -125,7 +124,6 @@ bool AOxiCover::AddUser(AOxiCharacter* const NewUser)
 void AOxiCover::RemoveUser(AOxiCharacter* const UserToRemove)
 {
 	CurrentUsers.Remove(UserToRemove);
-	OnProtectionLevelChanged.RemoveAll(UserToRemove);
 }
 
 /**

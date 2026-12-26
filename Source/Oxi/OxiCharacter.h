@@ -37,17 +37,6 @@ struct FOxiVOData
 };
 
 /**
- *
- */
-UENUM(BlueprintType)
-enum class EOxiSquadState : uint8
-{
-	Idle,
-	Patrol,
-	Attack
-};
-
-/**
  * 
  */
 UCLASS()
@@ -109,11 +98,6 @@ public:
 
 	UFUNCTION(BlueprintCallable)
 	void ReleaseCover();
-
-	virtual void OnCoverProtectionLevelChanged(AOxiCover* const, EOxiCoverProtectionLevel) { }
-
-	UFUNCTION(BlueprintImplementableEvent)
-	void DebugDraw(const int debugLevel);
 
 	UFUNCTION(BlueprintCallable)
 	AOxiCover* GetCurrentCover() const { return CurrentCover; }

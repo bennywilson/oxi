@@ -170,8 +170,5 @@ void AOxiAISpawnSquadTrigger::ActivateSpawnSquadTrigger()
 		Squad->AddSquadMember(Char);
 	}
 
-	Squad->ApplyBehaviorOverrides(BehaviorOverrides);
-	Squad->StartSquadActions();
-
 	OnSquadSpawned.Broadcast(nullptr);
 }
