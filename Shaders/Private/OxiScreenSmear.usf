@@ -1,0 +1,116 @@
+// OXI 2026
+// Screen smear. Every pixel smears along the camera's movement since CameraStart. Reprojection keeps the current view rotation.
+
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/ScreenPass.ush"
+#include "/Engine/Private/SceneTexturesCommon.ush"
+#include "/Engine/Private/Random.ush"
+
+// Fraction of a pixel's depth by which a sample may lie behind it and still smear over it.
+#define SMEAR_DEPTH_TOLERANCE 0.25
+
+SCREEN_PASS_TEXTURE_VIEWPORT(Output)
+FScreenTransform OutputToDepth;	// output pixels to depth texture pixels
+Texture2D SceneColorTexture;
+float4 Projection;		// unjittered projection. xy scale, zw offset
+float3 CameraOffset;	// CameraStart minus the view origin in view space (cm)
+float MaxLength;		// longest smear (output px)
+float Falloff;			// how fast a smear fades along its length
+float Opacity;			// smear opacity at its head (0 to 1)
+float NearDepth;		// pixels nearer than this view depth (cm) neither smear nor feed other smears
+float FarDepth;			// pixels beyond this view depth (cm) smear as if they were at it
+int NumTaps;			// samples per pixel
+
+// Returns the view depth (cm) at OutputPixel. The read is clamped to the view's depth rect.
+float LoadDepth(float2 OutputPixel)
+{
+	const int2 DepthMin = int2(View.ViewRectMinAndSize.xy);
+	const int2 DepthMax = DepthMin + int2(View.ViewRectMinAndSize.zw) - 1;
+	const int2 DepthPixel = clamp(int2(ApplyScreenTransform(OutputPixel, OutputToDepth)), DepthMin, DepthMax);
+	return ConvertFromDeviceZ(SceneTexturesStruct.SceneDepthTexture.Load(int3(DepthPixel, 0)).r);
+}
+
+// Returns the 2D screen-space vector (clamped to MaxLength) from OutputPixel to where
+// that surface at view depth Depth reprojects when viewed from CameraStart.
+float2 GetTrail(float2 OutputPixel, float Depth)
+{
+	const float2 NDC = (OutputPixel - Output_ScreenPosToViewportBias) / Output_ScreenPosToViewportScale;
+	const float3 FromStart = float3((NDC - Projection.zw) * Depth / Projection.xy, Depth) - CameraOffset;
+
+	// Depth from CameraStart is clamped to at least 1 cm. A surface level with or behind CameraStart gets the longest trail in a stable direction.
+	const float2 StartNDC = FromStart.xy / max(FromStart.z, 1.0) * Projection.xy + Projection.zw;
+	const float2 Trail = (StartNDC - NDC) * Output_ScreenPosToViewportScale;
+
+	const float Length = length(Trail);
+	return Length > MaxLength ? Trail * (MaxLength / Length) : Trail;
+}
+
+void ScreenSmearPS(float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
+{
+	const float2 Pixel = SvPosition.xy;
+	const float4 Center = SceneColorTexture.Load(int3(Pixel, 0));
+	OutColor = Center;
+
+	const float CenterDepth = LoadDepth(Pixel);
+	if (CenterDepth < NearDepth)
+	{
+		return;
+	}
+
+	// Every smear through this pixel lies on one line at any depth.
+	const float2 CenterTrail = GetTrail(Pixel, min(CenterDepth, FarDepth));
+	const float CenterTrailLength = length(CenterTrail);
+	if (CenterTrailLength < 0.001)
+	{
+		return;
+	}
+	const float2 Direction = CenterTrail / CenterTrailLength;
+
+	const float MaxSampleDepth = min(CenterDepth, FarDepth) * (1.0 + SMEAR_DEPTH_TOLERANCE);
+	const float TapStep = MaxLength / float(NumTaps);
+	const float Jitter = InterleavedGradientNoise(Pixel, View.StateFrameIndexMod8);
+
+	float3 SmearColor = 0;
+	float SmearWeight = 0;
+	float HeadWeight = 0;
+
+	LOOP
+	for (int Tap = 0; Tap < NumTaps; ++Tap)
+	{
+		// A surface smears over this pixel when its own trail reaches back this far.
+		const float Distance = (float(Tap) + Jitter) * TapStep;
+		if (Distance < 1.0)
+		{
+			continue;
+		}
+
+		const float2 SamplePixel = Pixel - Direction * Distance;
+		if (any(SamplePixel < float2(Output_ViewportMin)) || any(SamplePixel >= float2(Output_ViewportMax)))
+		{
+			break;
+		}
+
+		const float SampleDepth = LoadDepth(SamplePixel);
+		const float ClampedDepth = min(SampleDepth, FarDepth);
+		if (SampleDepth < NearDepth || ClampedDepth > MaxSampleDepth)
+		{
+			continue;
+		}
+
+		const float Reach = length(GetTrail(SamplePixel, ClampedDepth));
+		if (Distance > Reach)
+		{
+			continue;
+		}
+
+		const float Weight = pow(1.0 - Distance / Reach, Falloff);
+		SmearColor += SceneColorTexture.Load(int3(SamplePixel, 0)).rgb * Weight;
+		SmearWeight += Weight;
+		HeadWeight = max(HeadWeight, Weight);
+	}
+
+	if (SmearWeight > 0.0)
+	{
+		OutColor.rgb = lerp(Center.rgb, SmearColor / SmearWeight, Opacity * HeadWeight);
+	}
+}

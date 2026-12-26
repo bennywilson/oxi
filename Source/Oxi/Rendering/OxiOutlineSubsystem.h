@@ -8,6 +8,8 @@
 #include "Subsystems/EngineSubsystem.h"
 #include "OxiOutlineSubsystem.generated.h"
 
+class APlayerCameraManager;
+class APlayerController;
 class FOxiOutlineSceneViewExtension;
 class UOxiOutlinePalette;
 class UPrimitiveComponent;
@@ -44,6 +46,9 @@ public:
 
 	/** Ends a dash trail early and puts the actor's outline back. */
 	void StopSmear(AActor* Actor);
+
+	/** Smears the whole view along the player camera's movement for Duration (s). A call while one runs extends it. */
+	bool StartScreenSmear(APlayerController* Player, float Duration);
 
 	/** Stencil values this system hands out to actors while they smear. Palette styles must avoid them. */
 	static constexpr int32 FirstSmearStencil = 248;
@@ -84,15 +89,37 @@ private:
 	/** Trails are looped over per pixel, so keep the count sane. */
 	static constexpr int32 MaxActiveSmears = 16;
 
+	/** Where the camera was at a world time. */
+	struct FCameraSample
+	{
+		double Time = 0.0;
+		FVector Location = FVector::ZeroVector;
+	};
+
+	struct FScreenSmearState
+	{
+		/** Null when no screen smear is running. */
+		TWeakObjectPtr<APlayerCameraManager> Camera;
+
+		/** World time (s) at which full strength ends. */
+		double EndTime = 0.0;
+
+		/** Oldest first. Holds at most one sample at or before the trail time. */
+		TArray<FCameraSample> History;
+	};
+
 	/** Gives the actor a reserved stencil value and adds its trail, or returns null if there is no ink or slot. */
 	FActiveSmear* AddBorrowedSmear(AActor* Actor, const TCHAR* Caller);
 
 	bool Tick(float DeltaSeconds);
 	void PushSmears();
+	void TickScreenSmear();
+	void StopScreenSmear();
 	static FVector GetSmearLocation(const FActiveSmear& Smear);
 	const struct FOxiOutlineStyle* FindStyleByStencil(int32 StencilValue) const;
 
 	TArray<FActiveSmear> ActiveSmears;
+	FScreenSmearState ScreenSmear;
 	FTSTicker::FDelegateHandle TickHandle;
 
 	UPROPERTY(Transient)
@@ -164,4 +191,11 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Oxi|Outlines")
 	static void StopOutlineSmear(AActor* Actor);
+
+	/**
+	 * Smears the whole view for Duration (s). The smear follows the player camera's movement over the last ScreenSmearTrailSeconds.
+	 * Camera rotation never smears. A call while one runs extends it.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Oxi|Outlines")
+	static bool StartScreenSmear(APlayerController* Player, float Duration = 0.1f);
 };

@@ -304,10 +304,6 @@
 			"Enabled": false
 		},
 		{
-			"Name": "GitSourceControl",
-			"Enabled": false
-		},
-		{
 			"Name": "GeometryMode",
 			"Enabled": false
 		},

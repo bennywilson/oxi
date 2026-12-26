@@ -26,7 +26,20 @@ static TAutoConsoleVariable<int32> CVarOxiOutlinesDirections(
 	TEXT("Search directions per pixel. 8: cheaper, slightly octagonal corners. 16: rounder corners."),
 	ECVF_RenderThreadSafe | ECVF_Scalability);
 
+static TAutoConsoleVariable<int32> CVarOxiScreenSmear(
+	TEXT("r.Oxi.ScreenSmear"),
+	1,
+	TEXT("Screen smear. 0: off, 1: on"),
+	ECVF_RenderThreadSafe | ECVF_Scalability);
+
+static TAutoConsoleVariable<int32> CVarOxiScreenSmearTaps(
+	TEXT("r.Oxi.ScreenSmear.Taps"),
+	24,
+	TEXT("Screen smear samples per pixel (clamped to 1-64). More is smoother and costs more."),
+	ECVF_RenderThreadSafe | ECVF_Scalability);
+
 DECLARE_GPU_STAT_NAMED(OxiOutlines, TEXT("Oxi Outlines"));
+DECLARE_GPU_STAT_NAMED(OxiScreenSmear, TEXT("Oxi Screen Smear"));
 
 // Mirrors FOxiSmearInstance in OxiOutline.usf.
 struct FOxiSmearInstanceGPU
@@ -125,6 +138,36 @@ public:
 };
 IMPLEMENT_GLOBAL_SHADER(FOxiOutlineCompositePS, "/OxiShaders/Private/OxiOutline.usf", "CompositePS", SF_Pixel);
 
+class FOxiScreenSmearPS : public FGlobalShader
+{
+public:
+	DECLARE_GLOBAL_SHADER(FOxiScreenSmearPS);
+	SHADER_USE_PARAMETER_STRUCT(FOxiScreenSmearPS, FGlobalShader);
+
+	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+		SHADER_PARAMETER_STRUCT_REF(FViewUniformShaderParameters, View)
+		SHADER_PARAMETER_RDG_UNIFORM_BUFFER(FSceneTextureUniformParameters, SceneTextures)
+		SHADER_PARAMETER_STRUCT(FScreenPassTextureViewportParameters, Output)
+		SHADER_PARAMETER(FScreenTransform, OutputToDepth)
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, SceneColorTexture)
+		SHADER_PARAMETER(FVector4f, Projection)
+		SHADER_PARAMETER(FVector3f, CameraOffset)
+		SHADER_PARAMETER(float, MaxLength)
+		SHADER_PARAMETER(float, Falloff)
+		SHADER_PARAMETER(float, Opacity)
+		SHADER_PARAMETER(float, NearDepth)
+		SHADER_PARAMETER(float, FarDepth)
+		SHADER_PARAMETER(int32, NumTaps)
+		RENDER_TARGET_BINDING_SLOTS()
+	END_SHADER_PARAMETER_STRUCT()
+
+	static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+	{
+		return IsFeatureLevelSupported(Parameters.Platform, ERHIFeatureLevel::SM5);
+	}
+};
+IMPLEMENT_GLOBAL_SHADER(FOxiScreenSmearPS, "/OxiShaders/Private/OxiScreenSmear.usf", "ScreenSmearPS", SF_Pixel);
+
 FOxiOutlineSceneViewExtension::FOxiOutlineSceneViewExtension(const FAutoRegister& AutoRegister)
 	: FSceneViewExtensionBase(AutoRegister)
 {
@@ -190,9 +233,23 @@ void FOxiOutlineSceneViewExtension::SetSmears_GameThread(TArray<FOxiOutlineSmear
 		});
 }
 
+void FOxiOutlineSceneViewExtension::SetScreenSmear_GameThread(const FOxiScreenSmear& InScreenSmear)
+{
+	check(IsInGameThread());
+
+	bScreenSmearActive = InScreenSmear.Strength > 0.f;
+
+	ENQUEUE_RENDER_COMMAND(OxiSetScreenSmear)(
+		[this, KeepAlive = AsShared(), InScreenSmear](FRHICommandListImmediate&)
+		{
+			ScreenSmear_RenderThread = InScreenSmear;
+		});
+}
+
 bool FOxiOutlineSceneViewExtension::IsActiveThisFrame_Internal(const FSceneViewExtensionContext& Context) const
 {
-	return bHasStyles && CVarOxiOutlines.GetValueOnGameThread() != 0;
+	const bool bOutlines = bHasStyles && CVarOxiOutlines.GetValueOnGameThread() != 0;
+	return bOutlines || (bScreenSmearActive && CVarOxiScreenSmear.GetValueOnGameThread() != 0);
 }
 
 void FOxiOutlineSceneViewExtension::PrePostProcessPass_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View, const FPostProcessingInputs& Inputs)
@@ -371,6 +428,12 @@ void FOxiOutlineSceneViewExtension::SubscribeToPostProcessingPass(EPostProcessin
 	{
 		InOutPassCallbacks.Add(FPostProcessingPassDelegate::CreateRaw(this, &FOxiOutlineSceneViewExtension::Composite_RenderThread));
 	}
+
+	// Runs after TSR so the smear never enters its history. Runs before bloom so bright smears bloom.
+	if (Pass == EPostProcessingPass::MotionBlur && ShouldDrawScreenSmear_RenderThread(View))
+	{
+		InOutPassCallbacks.Add(FPostProcessingPassDelegate::CreateRaw(this, &FOxiOutlineSceneViewExtension::AddScreenSmearPass_RenderThread));
+	}
 }
 
 FScreenPassTexture FOxiOutlineSceneViewExtension::Composite_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View, const FPostProcessMaterialInputs& Inputs)
@@ -410,6 +473,71 @@ FScreenPassTexture FOxiOutlineSceneViewExtension::Composite_RenderThread(FRDGBui
 
 	TShaderMapRef<FOxiOutlineCompositePS> PixelShader(GetGlobalShaderMap(View.GetFeatureLevel()));
 	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, GetGlobalShaderMap(View.GetFeatureLevel()), RDG_EVENT_NAME("OxiOutline Composite"), PixelShader, Parameters, OutputRect);
+
+	return MoveTemp(Output);
+}
+
+bool FOxiOutlineSceneViewExtension::ShouldDrawScreenSmear_RenderThread(const FSceneView& View) const
+{
+	return ScreenSmear_RenderThread.Strength > 0.f
+		&& CVarOxiScreenSmear.GetValueOnRenderThread() != 0
+		&& View.bIsGameView
+		&& !View.bIsSceneCapture
+		&& !View.bIsReflectionCapture
+		&& !View.bIsPlanarReflection
+		&& View.IsPerspectiveProjection()
+		&& View.Family->EngineShowFlags.PostProcessing
+		&& View.GetFeatureLevel() >= ERHIFeatureLevel::SM5;
+}
+
+FScreenPassTexture FOxiOutlineSceneViewExtension::AddScreenSmearPass_RenderThread(
+	FRDGBuilder& GraphBuilder, const FSceneView& View, const FPostProcessMaterialInputs& Inputs)
+{
+	const FScreenPassTexture SceneColor = FScreenPassTexture::CopyFromSlice(GraphBuilder, Inputs.GetInput(EPostProcessMaterialInput::SceneColor));
+	const FIntRect DepthRect = UE::FXRenderingUtils::GetRawViewRectUnsafe(View);
+	if (!SceneColor.IsValid() || DepthRect.IsEmpty())
+	{
+		return SceneColor;
+	}
+
+	FScreenPassRenderTarget Output = Inputs.OverrideOutput;
+	if (!Output.IsValid())
+	{
+		Output = FScreenPassRenderTarget::CreateFromInput(GraphBuilder, SceneColor, ERenderTargetLoadAction::ENoAction, TEXT("OxiScreenSmear"));
+	}
+
+	const FOxiScreenSmear& Smear = ScreenSmear_RenderThread;
+	const FIntRect OutputRect = Output.ViewRect;
+
+	// The output is past TSR. It has no temporal jitter.
+	const FViewMatrices& Matrices = View.ViewMatrices;
+	const FMatrix& Projection = Matrices.GetProjectionNoAAMatrix();
+	const FVector CameraOffset = Matrices.GetViewMatrix().TransformVector(Smear.CameraStart - Matrices.GetViewOrigin());
+	const float WidthScale = OutputRect.Height() / FMath::Max(Globals_RenderThread.ReferenceHeight, 1.f);
+
+	RDG_EVENT_SCOPE_STAT(GraphBuilder, OxiScreenSmear, "OxiScreenSmear %dx%d", OutputRect.Width(), OutputRect.Height());
+	RDG_GPU_STAT_SCOPE(GraphBuilder, OxiScreenSmear);
+
+	FOxiScreenSmearPS::FParameters* Parameters = GraphBuilder.AllocParameters<FOxiScreenSmearPS::FParameters>();
+	Parameters->View = View.ViewUniformBuffer;
+	Parameters->SceneTextures = Inputs.SceneTextures.SceneTextures;
+	Parameters->Output = GetScreenPassTextureViewportParameters(FScreenPassTextureViewport(Output));
+	// Depth is at render resolution. This pass runs at output resolution.
+	Parameters->OutputToDepth = FScreenTransform::ChangeRectFromTo(OutputRect, DepthRect);
+	Parameters->SceneColorTexture = SceneColor.Texture;
+	Parameters->Projection = FVector4f(Projection.M[0][0], Projection.M[1][1], Projection.M[2][0], Projection.M[2][1]);
+	Parameters->CameraOffset = FVector3f(CameraOffset);
+	Parameters->MaxLength = FMath::Max(Smear.MaxLength, 0.f) * WidthScale;
+	Parameters->Falloff = FMath::Max(Smear.Falloff, 0.01f);
+	Parameters->Opacity = FMath::Clamp(Smear.Opacity, 0.f, 1.f) * FMath::Clamp(Smear.Strength, 0.f, 1.f);
+	Parameters->NearDepth = FMath::Max(Smear.NearDepth, 0.f);
+	Parameters->FarDepth = FMath::Max(Smear.FarDepth, 1.f);
+	Parameters->NumTaps = FMath::Clamp(CVarOxiScreenSmearTaps.GetValueOnRenderThread(), 1, 64);
+	Parameters->RenderTargets[0] = Output.GetRenderTargetBinding();
+
+	FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(View.GetFeatureLevel());
+	TShaderMapRef<FOxiScreenSmearPS> PixelShader(ShaderMap);
+	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("OxiScreenSmear"), PixelShader, Parameters, OutputRect);
 
 	return MoveTemp(Output);
 }

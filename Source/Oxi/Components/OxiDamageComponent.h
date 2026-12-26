@@ -114,7 +114,7 @@ struct FWoundData
 	FWoundFXData GibFX;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (Bitmask, BitmaskEnum = "/Script/Oxi.EWoundLevel"))
-	int32 WoundLevel;
+	int32 WoundLevel = 0;
 };
 
 struct FWoundInstance

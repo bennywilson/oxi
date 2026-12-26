@@ -8,10 +8,18 @@
 #include "Components/CapsuleComponent.h"
 
 /** Toggles god mode */
-static TAutoConsoleVariable<int32> CVarGodMode(
-	TEXT("oxi.god"),
+static TAutoConsoleVariable<bool> CVarGodMode(
+	TEXT("oxi.debug.God"),
 	0,
 	TEXT("Toggles god mode"),
+	ECVF_Cheat
+);
+
+/** Enables heath regen. */
+static TAutoConsoleVariable<bool> CVarHealthRegen(
+	TEXT("oxi.debug.HealthRegen"),
+	1,
+	TEXT("Toggles health regeneration."),
 	ECVF_Cheat
 );
 
@@ -276,7 +284,7 @@ float UOxiHumanDamageComponent::TakeDamage(const FOxiDamageInfo& InDamageInfo)
  */
 float UOxiPlayerDamageComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
 {
-	if (CVarGodMode.GetValueOnGameThread() > 0)
+	if (CVarGodMode.GetValueOnGameThread())
 	{
 		return 0.0f;
 	}
@@ -317,15 +325,18 @@ void UOxiPlayerDamageComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	// Regen
-	const float curTime = GetWorld()->GetTimeSeconds();
-	if (CurrentHealth > 0 && CurrentHealth < BaseHealth && HealthRegenRate > 0.0f)
+	if (CVarHealthRegen.GetValueOnAnyThread() == true)
 	{
-		if (curTime > LastDamageTime + SecondsUntilHealthRegen)
+		const float curTime = GetWorld()->GetTimeSeconds();
+		if (CurrentHealth > 0 && CurrentHealth < BaseHealth && HealthRegenRate > 0.0f)
 		{
-			CurrentHealth = CurrentHealth + HealthRegenRate * DeltaTime;
-			if (CurrentHealth > BaseHealth)
+			if (curTime > LastDamageTime + SecondsUntilHealthRegen)
 			{
-				CurrentHealth = BaseHealth;
+				CurrentHealth = CurrentHealth + HealthRegenRate * DeltaTime;
+				if (CurrentHealth > BaseHealth)
+				{
+					CurrentHealth = BaseHealth;
+				}
 			}
 		}
 	}
