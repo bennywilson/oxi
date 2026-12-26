@@ -97,6 +97,9 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	void SetSquad(const class AOxiSquad* newSquad) { Squad = newSquad; }
+
+	/** Returns the squad this character belongs to, or null if it has none. */
+	const AOxiSquad* GetSquad() const { return Squad; }
 	void SetVOData(const TArray<FOxiVOData>& inVO) { VOData = inVO; }
 
 	TArray<FOxiVOData>& GetVOData() { return VOData; }

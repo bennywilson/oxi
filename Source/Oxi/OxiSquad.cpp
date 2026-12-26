@@ -75,11 +75,6 @@ void AOxiSquad::BeginPlay()
  */
 void AOxiSquad::StartSquadActions()
 {
-	if (BehaviorContexts.DefaultSquadBehaviors.Num() == 0)
-	{
-		return;
-	}
-
 	SquadState = EOxiSquadState::Attack;
 
 	UOxiAIManager* AIMgr = GetOxiAIManager(this);
@@ -101,21 +96,6 @@ void AOxiSquad::StartSquadActions()
 			SquadTargets.Add(NewTarget);
 		}
 	}
-
-
-	TSubclassOf<UOxiSquadBehavior> DesiredBehavior;
-	if (DebugBehavior.Get() != nullptr)
-	{
-		DesiredBehavior = DebugBehavior;
-	}
-	else
-	{
-		DesiredBehavior = BehaviorContexts.DefaultSquadBehaviors[FMath::RandRange(0, BehaviorContexts.DefaultSquadBehaviors.Num() - 1)];
-	}
-
-	check(DesiredBehavior != nullptr);
-	CurrentBehavior = NewObject<UOxiSquadBehavior>(this, DesiredBehavior);
-	CurrentBehavior->StartBehavior(this);
 }
 
 /**
@@ -144,19 +124,9 @@ void AOxiSquad::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	UOxiAIManager* const AIMgr = GetOxiAIManager(this);
-	switch (SquadState)
+	if (SquadState == EOxiSquadState::Idle)
 	{
-		case EOxiSquadState::Idle :
-		{
-			TickIdleState(DeltaTime); 
-			break;
-		}
-
-		case EOxiSquadState::Attack:
-		{
-			TickAttackState(DeltaTime);
-			break;
-		}
+		TickIdleState(DeltaTime);
 	}
 
 	const double curTimeSec = GetWorld()->GetTimeSeconds();
@@ -202,51 +172,10 @@ void AOxiSquad::TickIdleState(const float DeltaTime)
 		AOxiCharacter* const SquadMember = CurrentSquadMembers[i];
 		if (PerceptionRadius <= 0.0f || FVector::Dist(SquadMember->GetActorLocation(), Player->GetActorLocation()) <= PerceptionRadius)
 		{
-			SquadTargets.Empty();
-			FOxiSquadTarget NewTarget;
-			NewTarget.Character = Player;
-			NewTarget.Location = Player->GetActorLocation();
-			SquadTargets.Add(NewTarget);
-
-			EnterAttackState();
+			StartSquadActions();
 			break;
 		}
 	}
-}
-
-/**
- *
- */
-void AOxiSquad::EnterAttackState()
-{
-	check(SquadTargets.Num() > 0);
-
-}
-
-/**
- *
- */
-void AOxiSquad::TickAttackState(const float DeltaTime)
-{
-	for (int i = 0; i < SquadTargets.Num(); i++)
-	{
-		FOxiSquadTarget& CurTarget = SquadTargets[i];
-		const FVector ActorsLocation = CurTarget.Character->GetActorLocation();
-		if (FVector::Dist(ActorsLocation, CurTarget.Location) > TargetsPositionRadius)
-		{
-			const FVector OldPosition = CurTarget.Location;
-			CurTarget.Location = ActorsLocation;			
-			CurrentBehavior->OnTargetChangedPosition(CurTarget, OldPosition);
-			break;
-		}
-	}
-
-	if (ensure(CurrentBehavior != nullptr) == false)
-	{
-		return;
-	}
-
-	CurrentBehavior->TickBehavior(DeltaTime);
 }
 
 /**
@@ -294,8 +223,22 @@ void AOxiSquad::GetAliveSquadMembers(TArray<AOxiCharacter*>& outSquadMembers)
  */
 void UOxiSquadBehavior::GetCoverInRadius(TArray<AOxiCover*>& OutCoverList, const FVector& TestPoint, const float radius)
 {
-	UOxiAIManager* const OxiMgr = GetOxiAIManager(this);
-	OutCoverList = OxiMgr->GetCoverList();
+	const TArray<AOxiCover*>& AllCover = GetOxiAIManager(this)->GetCoverList();
+	if (radius <= 0.0f)
+	{
+		OutCoverList = AllCover;
+		return;
+	}
+
+	OutCoverList.Reset();
+	const float RadiusSqr = radius * radius;
+	for (AOxiCover* const Cover : AllCover)
+	{
+		if (FVector::DistSquared2D(Cover->GetActorLocation(), TestPoint) <= RadiusSqr)
+		{
+			OutCoverList.Add(Cover);
+		}
+	}
 }
 
 /**
@@ -323,7 +266,7 @@ void UOxiSquadBehavior::GetOutermostSquadMembers(TArray<int>& outCharacters, TAr
 
 	const FVector2D focusPoint2D(focusPoint.X, focusPoint.Y);
 	const FVector2D squadToFocusForwardVec = (focusPoint2D - squadCenter).GetSafeNormal();
-	const FVector2D squadToFocusRightVec(squadToFocusForwardVec.Y, squadToFocusForwardVec.X);
+	const FVector2D squadToFocusRightVec(-squadToFocusForwardVec.Y, squadToFocusForwardVec.X);
 
 	int furthestAlongNegIdx = -1;
 	int furthestAlongPosIdx = -1;
@@ -350,7 +293,7 @@ void UOxiSquadBehavior::GetOutermostSquadMembers(TArray<int>& outCharacters, TAr
 		}
 	}
 
-	check(furthestAlongPosIdx != -1 && furthestAlongNegDist != -1);
+	check(furthestAlongPosIdx != -1 && furthestAlongNegIdx != -1);
 	outCharacters.Add(furthestAlongPosIdx);
 	outCharacters.Add(furthestAlongNegIdx);
 

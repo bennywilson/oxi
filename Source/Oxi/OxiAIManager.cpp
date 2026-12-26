@@ -1,12 +1,20 @@
 // ELP 2022
 
 #include "OxiAIManager.h"
+#include "AI/OxiAIController.h"
+#include "Animation/AnimInstance.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/OxiHumanDamageComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "AIController.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY(LogOxiAI);
+
+// Variable names in the soldier AnimBP
+static const TCHAR* const SoldierAnimStateVariable = TEXT("AnimState");
+static const TCHAR* const SoldierRunBlendVariable = TEXT("RunBlend");
 
 /** Toggles onscreen AI debugging information */
 TAutoConsoleVariable<int32> CVarCoverDebug(
@@ -115,6 +123,101 @@ void UOxiAIManager::FindCoverWithinRadius(TArray<AOxiCover*>& cover, const FVect
 /**
  *
  */
+AOxiAICharacter::AOxiAICharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	AIControllerClass = AOxiAIController::StaticClass();
+}
+
+/**
+ *
+ */
+void AOxiAICharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	LogSoldierAnimStateMismatch();
+}
+
+/** Returns AnimInstance's property named PropertyName, or null if AnimInstance is null or has no such property. */
+template <typename PropertyType>
+static PropertyType* FindAnimInstanceProperty(const UAnimInstance* const AnimInstance, const TCHAR* const PropertyName)
+{
+	return (AnimInstance != nullptr) ? FindFProperty<PropertyType>(AnimInstance->GetClass(), PropertyName) : nullptr;
+}
+
+/**
+ *
+ */
+void AOxiAICharacter::SetSoldierAnimState(const EOxiSoldierAnimState NewState)
+{
+	UAnimInstance* const AnimInstance = GetMesh()->GetAnimInstance();
+	const FByteProperty* const AnimStateProperty = FindAnimInstanceProperty<FByteProperty>(AnimInstance, SoldierAnimStateVariable);
+	if (AnimStateProperty != nullptr)
+	{
+		AnimStateProperty->SetPropertyValue_InContainer(AnimInstance, static_cast<uint8>(NewState));
+	}
+}
+
+/**
+ *
+ */
+void AOxiAICharacter::SetSoldierRunBlend(const float NewRunBlend)
+{
+	UAnimInstance* const AnimInstance = GetMesh()->GetAnimInstance();
+	const FDoubleProperty* const RunBlendProperty = FindAnimInstanceProperty<FDoubleProperty>(AnimInstance, SoldierRunBlendVariable);
+	if (RunBlendProperty != nullptr)
+	{
+		RunBlendProperty->SetPropertyValue_InContainer(AnimInstance, FMath::Clamp(NewRunBlend, -1.0f, 1.0f));
+	}
+}
+
+/** Returns Name with every character that isn't a letter or digit removed. */
+static FString StripToAlphanumeric(const FString& Name)
+{
+	FString Result;
+	for (const TCHAR Character : Name)
+	{
+		if (FChar::IsAlnum(Character))
+		{
+			Result.AppendChar(Character);
+		}
+	}
+	return Result;
+}
+
+/**
+ *
+ */
+void AOxiAICharacter::LogSoldierAnimStateMismatch() const
+{
+	const FByteProperty* const AnimStateProperty =
+		FindAnimInstanceProperty<FByteProperty>(GetMesh()->GetAnimInstance(), SoldierAnimStateVariable);
+	if (AnimStateProperty == nullptr || AnimStateProperty->Enum == nullptr)
+	{
+		return;
+	}
+
+	const UEnum* const BlueprintEnum = AnimStateProperty->Enum;
+	const UEnum* const NativeEnum = StaticEnum<EOxiSoldierAnimState>();
+	bool bMatches = (BlueprintEnum->NumEnums() == NativeEnum->NumEnums());
+
+	// NumEnums counts the _MAX entry
+	for (int32 NativeIndex = 0; bMatches && NativeIndex < NativeEnum->NumEnums() - 1; NativeIndex++)
+	{
+		const int32 BlueprintIndex = BlueprintEnum->GetIndexByValue(NativeEnum->GetValueByIndex(NativeIndex));
+		bMatches = (BlueprintIndex != INDEX_NONE)
+			&& StripToAlphanumeric(BlueprintEnum->GetDisplayNameTextByIndex(BlueprintIndex).ToString())
+				.Equals(NativeEnum->GetNameStringByIndex(NativeIndex), ESearchCase::IgnoreCase);
+	}
+
+	UE_CLOG(bMatches == false, LogOxiAI, Error, TEXT("%s doesn't match EOxiSoldierAnimState. Update the C++ enum to match it."),
+		*BlueprintEnum->GetName());
+}
+
+/**
+ *
+ */
 bool AOxiAICharacter::IssueFutureAICommand(const FOxiAICommandData& CommandData, const float secondsInTheFuture)
 {
 	FutureAICommandTimerDel.BindUFunction(this, FName("DoFutureAICommandCallback"), CommandData);
@@ -218,7 +321,7 @@ void AOxiAICharacter::OnCoverProtectionLevelChanged(AOxiCover* const Cover, EOxi
 	{
 		// Cover is broken. Find new cover
 		ReleaseCover();
-		AOxiCover* const NearestCover = FindAndAcquireCover(CurrentAICommand.Target);
+		AOxiCover* const NearestCover = FindAndAcquireCover(GetEnemyTarget());
 		if (NearestCover != nullptr)
 		{
 			// Take Cover
@@ -359,8 +462,6 @@ void UOxiAIManager::DebugDrawPlayerCells()
 		for (int x = 0; x < VisCellsAcross; x++)
 		{
 			const float xPos = basePos.X + startOffset + (x * VisCellWidth);
-
-			UE_LOG(LogTemp, Log, TEXT("[%f %f %f] -- [%f %f %f]"), basePos.X, basePos.Y, basePos.Z, xPos, yPos, basePos.Z);
 
 			DrawDebugBox(GetWorld(), FVector(xPos, yPos, basePos.Z), FVector(HalfVisCellWidth, HalfVisCellWidth, 0), FColor::Green, false, -1.0f, 0, 0.35f);
 		}

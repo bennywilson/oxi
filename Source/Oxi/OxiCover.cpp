@@ -90,7 +90,7 @@ void AOxiCover::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		AIMgr->UnregisterCover(this);
 	}
-	DestructibleComponent->OnTakeDamage.RemoveAll(this);
+	DestructibleComponent->OnDestructibleKilled.RemoveAll(this);
 }
 
 /**
@@ -153,9 +153,8 @@ UOxiCoverSpotComponent* AOxiCover::GetBestCoverSpot(const FVector TargetPosition
 	const FVector CoverToTargetVec = (TargetPosition - GetActorLocation()).GetSafeNormal();
 	float closestVecMatch = -999.0f;
 	UOxiCoverSpotComponent* BestCoverSpot = nullptr;
-	for (int i = 0; i < CoverSpotList.Num(); i++)
+	for (UOxiCoverSpotComponent* const CurCoverSpot : CoverSpots)
 	{
-		UOxiCoverSpotComponent* const CurCoverSpot = Cast<UOxiCoverSpotComponent>(CoverSpotList[i].GetComponent(this));
 		float dot = CurCoverSpot->GetComponentRotation().Vector().Dot(CoverToTargetVec);
 		if (dot > closestVecMatch)
 		{
@@ -187,7 +186,7 @@ void AOxiCover::UpdateVisTraces()
 	actorsToIgnore.Add(PlayerList[0]);
 
 	// Get Last Frame
-	for (int iCoverSpot = 0; iCoverSpot < CoverSpotList.Num(); iCoverSpot++)
+	for (int iCoverSpot = 0; iCoverSpot < CoverSpots.Num(); iCoverSpot++)
 	{
 		UOxiCoverSpotComponent* const curCoverSpot = CoverSpots[iCoverSpot];
 		TArray<FDebugTraceData>& debugTraceDataList = curCoverSpot->GetDebugTraceDataList();
@@ -270,7 +269,7 @@ void AOxiCover::UpdateVisTraces()
 	const int32 halfNumCellsAcross = UOxiAIManager::HalfVisCellWidth;
 
 	// Queue up async line traces
-	for (int iCoverSpot = 0; iCoverSpot < CoverSpotList.Num(); iCoverSpot++)
+	for (int iCoverSpot = 0; iCoverSpot < CoverSpots.Num(); iCoverSpot++)
 	{
 		UOxiCoverSpotComponent* const curCoverSpot = CoverSpots[iCoverSpot];
 		TArray<FDebugTraceData>& debugTraceDataList = curCoverSpot->GetDebugTraceDataList();

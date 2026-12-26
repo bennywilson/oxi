@@ -4,6 +4,7 @@
 #include "OxiSquad.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BillboardComponent.h"
+#include "Engine/World.h"
 
 /**
  * 
@@ -89,7 +90,7 @@ void AOxiAISpawnSquadTrigger::ActorEnteredVolume(AActor* Other)
 	}
 
 	AOxiFirstPersonCharacter* const Player = Cast <AOxiFirstPersonCharacter>(Other);
-	if (Other == nullptr)
+	if (Player == nullptr)
 	{
 		return;
 	}
@@ -149,9 +150,17 @@ void AOxiAISpawnSquadTrigger::ActivateSpawnSquadTrigger()
 		}
 
 		TSubclassOf<AOxiCharacter> ActorToSpawn = SquadMembersToSpawn[i]->GetOxiCharacterClassToSpawn();
+		const FTransform& SpawnTransform = SquadMembersToSpawn[i]->GetTransform();
 
-		AOxiAICharacter* const OxiChar = Cast<AOxiAICharacter>(GWorld->SpawnActor(ActorToSpawn, &SquadMembersToSpawn[i]->GetTransform()));
+		// Deferred so the profile is set before the controller possesses the character
+		AOxiAICharacter* const OxiChar = GetWorld()->SpawnActorDeferred<AOxiAICharacter>(ActorToSpawn, SpawnTransform);
 		check(OxiChar != nullptr);
+
+		if (UOxiEnemyProfile* const ProfileOverride = SquadMembersToSpawn[i]->GetProfileOverride())
+		{
+			OxiChar->SetProfile(ProfileOverride);
+		}
+		OxiChar->FinishSpawning(SpawnTransform);
 
 		Squad->AddSquadMember(OxiChar);
 	}

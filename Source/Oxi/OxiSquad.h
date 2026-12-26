@@ -100,8 +100,6 @@ public:
 
 private:
 	void SquadMemberKilledCB(UOxiDamageComponent* const DamageComp, AActor* const Victim, AActor* const Killer, const EWoundLevel WoundLevel);
-	void EnterAttackState();
-	void TickAttackState(const float DeltaTime);
 
 	void TickIdleState(const float DeltaTIme);
 
@@ -158,6 +156,7 @@ public:
 	void OnTargetChangedPosition(const FOxiSquadTarget& Target, const FVector oldPosition);
 
 protected:
+	/** Fills OutCoverList with every cover within radius (cm, 2D) of TestPoint. A radius of 0 or less returns all cover. */
 	UFUNCTION(BlueprintCallable)
 	void GetCoverInRadius(TArray<AOxiCover*>& OutCoverList, const FVector& TestPoint, const float radius);
 
