@@ -112,6 +112,9 @@ public:
 	/** Returns the result of the latest check. */
 	const FOxiThreatSnapshot& GetSnapshot() const { return Snapshot; }
 
+	/** Returns where the threat's center was Seconds ago (clamped to the last half second). Returns zero without a threat. */
+	FVector GetThreatLocationAgo(const float Seconds) const;
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -127,11 +130,21 @@ private:
 	/** Listens to NewThreatDash's OnDashStarted and stops listening to the previous one. Null stops listening. */
 	void BindThreatDash(UOxiDashAbility* const NewThreatDash);
 
-	/** Sends Tag to the owner's State Tree while it runs, and logs it to the Visual Logger. */
-	void SendThreatEvent(const FGameplayTag& Tag) const;
-
 	// Seconds between checks
 	static constexpr float CheckInterval = 0.1f;
+
+	// Seconds of threat locations kept for GetThreatLocationAgo
+	static constexpr float HistoryDuration = 0.5f;
+
+	/** Threat's center at one check. */
+	struct FThreatSample
+	{
+		double Time = 0.0;
+		FVector Location = FVector::ZeroVector;
+	};
+
+	/** Threat's center at recent checks, oldest first. */
+	TArray<FThreatSample, TInlineAllocator<8>> ThreatHistory;
 
 	/** Result of the latest check. */
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Threat")

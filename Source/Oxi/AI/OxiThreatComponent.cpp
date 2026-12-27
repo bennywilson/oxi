@@ -4,7 +4,6 @@
 #include "AI/OxiAITags.h"
 #include "AI/OxiAITrace.h"
 #include "AI/OxiEnemyProfile.h"
-#include "Components/StateTreeComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -56,6 +55,7 @@ void UOxiThreatComponent::StopChecks()
 	}
 
 	BindThreatDash(nullptr);
+	ThreatHistory.Reset();
 	Enemy = nullptr;
 	Profile = nullptr;
 	Snapshot = FOxiThreatSnapshot();
@@ -76,7 +76,7 @@ void UOxiThreatComponent::OnEnemyTakeDamage(AActor* DamagedActor, FOxiDamageInfo
 
 	if (bWasJustHit == false)
 	{
-		SendThreatEvent(OxiAITags::Threat_Hit);
+		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_Hit);
 	}
 }
 
@@ -90,7 +90,7 @@ void UOxiThreatComponent::OnThreatDashStarted(UOxiDashAbility* Dash, FVector Sta
 	if (IsValid(Enemy) && Profile != nullptr
 		&& FVector::Dist(Enemy->GetActorLocation(), TargetEndLocation) <= Profile->ThreatDashLandingDistance)
 	{
-		SendThreatEvent(OxiAITags::Threat_DashLanding);
+		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_DashLanding);
 	}
 }
 
@@ -113,16 +113,35 @@ void UOxiThreatComponent::BindThreatDash(UOxiDashAbility* const NewThreatDash)
 	BoundThreatDash = NewThreatDash;
 }
 
-void UOxiThreatComponent::SendThreatEvent(const FGameplayTag& Tag) const
+FVector UOxiThreatComponent::GetThreatLocationAgo(const float Seconds) const
 {
-	UStateTreeComponent* const StateTree = GetOwner()->FindComponentByClass<UStateTreeComponent>();
-	if (StateTree == nullptr || StateTree->IsRunning() == false)
+	const APawn* const Threat = Snapshot.Threat;
+	if (Threat == nullptr || ThreatHistory.Num() == 0)
 	{
-		return;
+		return (Threat != nullptr) ? Threat->GetActorLocation() : FVector::ZeroVector;
 	}
 
-	UE_VLOG(GetOwner(), LogOxiAI, Log, TEXT("Threat event %s"), *Tag.ToString());
-	StateTree->SendStateTreeEvent(Tag);
+	const double Now = GetWorld()->GetTimeSeconds();
+	const double Target = Now - FMath::Clamp(Seconds, 0.0f, HistoryDuration);
+	const FThreatSample& Latest = ThreatHistory.Last();
+	if (Target >= Latest.Time)
+	{
+		const double Span = Now - Latest.Time;
+		const float Alpha = (Span > UE_DOUBLE_SMALL_NUMBER) ? static_cast<float>((Target - Latest.Time) / Span) : 1.0f;
+		return FMath::Lerp(Latest.Location, Threat->GetActorLocation(), Alpha);
+	}
+
+	for (int32 Index = ThreatHistory.Num() - 1; Index > 0; Index--)
+	{
+		const FThreatSample& Older = ThreatHistory[Index - 1];
+		const FThreatSample& Newer = ThreatHistory[Index];
+		if (Older.Time <= Target)
+		{
+			const float Alpha = static_cast<float>((Target - Older.Time) / FMath::Max(Newer.Time - Older.Time, UE_DOUBLE_SMALL_NUMBER));
+			return FMath::Lerp(Older.Location, Newer.Location, Alpha);
+		}
+	}
+	return ThreatHistory[0].Location;
 }
 
 void UOxiThreatComponent::RunChecks()
@@ -139,6 +158,7 @@ void UOxiThreatComponent::RunChecks()
 	if (IsValid(Enemy) == false || Profile == nullptr || IsValid(Threat) == false)
 	{
 		Snapshot = FOxiThreatSnapshot();
+		ThreatHistory.Reset();
 		return;
 	}
 
@@ -151,6 +171,12 @@ void UOxiThreatComponent::RunChecks()
 	const FVector EnemyCenter = Enemy->GetActorLocation();
 	const FVector ThreatCenter = Threat->GetActorLocation();
 	const FVector ThreatToEnemy = EnemyCenter - ThreatCenter;
+
+	ThreatHistory.Add({ Now, ThreatCenter });
+	while (ThreatHistory.Num() > 2 && ThreatHistory[1].Time < Now - HistoryDuration)
+	{
+		ThreatHistory.RemoveAt(0, EAllowShrinking::No);
+	}
 	Snapshot.Distance = ThreatToEnemy.Size();
 	Snapshot.ClosingSpeed = Threat->GetVelocity() | ThreatToEnemy.GetSafeNormal();
 	Snapshot.bIsClose = Snapshot.Distance < Profile->ThreatPointBlankDistance
@@ -194,14 +220,14 @@ void UOxiThreatComponent::RunChecks()
 
 	if (Snapshot.bIsClose && bWasClose == false)
 	{
-		SendThreatEvent(OxiAITags::Threat_Close);
+		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_Close);
 	}
 	if (Snapshot.bIsExposed && bWasExposed == false)
 	{
-		SendThreatEvent(OxiAITags::Threat_Exposed);
+		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_Exposed);
 	}
 	if (Snapshot.bIsAimedAt && bWasAimedAt == false)
 	{
-		SendThreatEvent(OxiAITags::Threat_Aimed);
+		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_Aimed);
 	}
 }

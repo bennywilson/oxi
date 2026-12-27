@@ -1,6 +1,10 @@
 // ELP 2026
 
 #include "AI/OxiAITags.h"
+#include "Components/StateTreeComponent.h"
+#include "GameFramework/Actor.h"
+#include "OxiAIManager.h"
+#include "VisualLogger/VisualLogger.h"
 
 namespace OxiAITags
 {
@@ -9,4 +13,18 @@ namespace OxiAITags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Threat_Aimed, "AI.Threat.Aimed", "The threat held its aim on the enemy for the profile's aimed time.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Threat_Hit, "AI.Threat.Hit", "The enemy took damage after none for the profile's just-hit time.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Threat_DashLanding, "AI.Threat.DashLanding", "The threat started a dash that ends near the enemy.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cover_Compromised, "AI.Cover.Compromised", "The enemy's cover spot started failing a cover search gate.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cover_BetterSpot, "AI.Cover.BetterSpot", "A search found a spot that beats the enemy's by the switch margin.");
+
+	void SendEvent(const AActor& Owner, const FGameplayTag& Tag)
+	{
+		UStateTreeComponent* const StateTree = Owner.FindComponentByClass<UStateTreeComponent>();
+		if (StateTree == nullptr || StateTree->IsRunning() == false)
+		{
+			return;
+		}
+
+		UE_VLOG(&Owner, LogOxiAI, Log, TEXT("AI event %s"), *Tag.ToString());
+		StateTree->SendStateTreeEvent(Tag);
+	}
 }

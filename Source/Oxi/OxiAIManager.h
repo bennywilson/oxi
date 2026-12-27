@@ -53,6 +53,9 @@ public:
 	/** Returns this enemy's profile, or null if it has none. */
 	UOxiEnemyProfile* GetProfile() const { return Profile; }
 
+	/** Returns the first weapon attached to this enemy, or null without one. */
+	class AOxiWeapon* GetWeapon() const;
+
 	/** Sets this enemy's profile. Null clears it. */
 	void SetProfile(UOxiEnemyProfile* const NewProfile) { Profile = NewProfile; }
 
@@ -109,6 +112,9 @@ public:
 	 * Returns INDEX_NONE without a querier, threat or navigation data, or when no spot passes every gate.
 	 */
 	int32 FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCoverSpotScore>& OutScores) const;
+
+	/** Rates Spot on Cover for Query with every gate and term except the path check. Query must have a querier and a threat. */
+	FOxiCoverSpotScore RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover& Cover, UOxiCoverSpotComponent& Spot) const;
 
 	TArray<AOxiCover*>& GetCoverList() { return CoverList; }
 

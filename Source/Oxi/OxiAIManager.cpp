@@ -12,6 +12,7 @@
 #include "EngineUtils.h"
 #include "NavigationData.h"
 #include "NavigationSystem.h"
+#include "OxiWeapon.h"
 #include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY(LogOxiAI);
@@ -152,6 +153,29 @@ namespace
 		const UOxiCoverSpotComponent* CurrentSpot;
 		TArray<FVector, TInlineAllocator<16>> HeldSpotLocations;
 	};
+
+	// Returns the search context for Query over Covers. Query must have a querier and a threat.
+	FCoverSearchContext MakeSearchContext(const FOxiCoverQuery& Query, const UWorld& World, const TArray<AOxiCover*>& Covers)
+	{
+		FVector ThreatEyes;
+		FRotator ThreatView;
+		Query.Threat->GetActorEyesViewPoint(ThreatEyes, ThreatView);
+
+		FCoverSearchContext Context{ Query, World, Query.Querier->GetActorLocation(), Query.Threat->GetActorLocation(), ThreatEyes,
+			Query.Querier->GetCurrentCoverSpot() };
+		for (const AOxiCover* const Cover : Covers)
+		{
+			for (const UOxiCoverSpotComponent* const Spot : Cover->GetCoverSpots())
+			{
+				const AOxiCharacter* const Occupant = Spot->GetOccupant();
+				if (Occupant != nullptr && Occupant != Query.Querier.Get())
+				{
+					Context.HeldSpotLocations.Add(Spot->GetComponentLocation());
+				}
+			}
+		}
+		return Context;
+	}
 
 	// Returns the first gate Spot fails, or None. Runs the visibility traces last.
 	EOxiCoverReject GetCoverSpotReject(const FCoverSearchContext& Context, const AOxiCover& Cover, const UOxiCoverSpotComponent& Spot)
@@ -354,24 +378,7 @@ int32 UOxiAIManager::FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCover
 		return INDEX_NONE;
 	}
 
-	FVector ThreatEyes;
-	FRotator ThreatView;
-	Query.Threat->GetActorEyesViewPoint(ThreatEyes, ThreatView);
-
-	FCoverSearchContext Context{ Query, *World, Query.Querier->GetActorLocation(), Query.Threat->GetActorLocation(), ThreatEyes,
-		Query.Querier->GetCurrentCoverSpot() };
-	for (const AOxiCover* const Cover : CoverList)
-	{
-		for (const UOxiCoverSpotComponent* const Spot : Cover->GetCoverSpots())
-		{
-			const AOxiCharacter* const Occupant = Spot->GetOccupant();
-			if (Occupant != nullptr && Occupant != Query.Querier.Get())
-			{
-				Context.HeldSpotLocations.Add(Spot->GetComponentLocation());
-			}
-		}
-	}
-
+	const FCoverSearchContext Context = MakeSearchContext(Query, *World, CoverList);
 	for (AOxiCover* const Cover : CoverList)
 	{
 		for (UOxiCoverSpotComponent* const Spot : Cover->GetCoverSpots())
@@ -388,6 +395,26 @@ int32 UOxiAIManager::FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCover
 	}
 
 	return CheckBestPaths(Context, *NavSys, *NavData, OutScores);
+}
+
+/**
+ *
+ */
+FOxiCoverSpotScore UOxiAIManager::RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover& Cover, UOxiCoverSpotComponent& Spot) const
+{
+	const UWorld* const World = GetWorld();
+	check(Query.Querier != nullptr && Query.Threat != nullptr && World != nullptr);
+
+	const FCoverSearchContext Context = MakeSearchContext(Query, *World, CoverList);
+	FOxiCoverSpotScore Score;
+	Score.Spot = &Spot;
+	Score.Cover = &Cover;
+	Score.Reject = GetCoverSpotReject(Context, Cover, Spot);
+	if (Score.Reject == EOxiCoverReject::None)
+	{
+		ScoreCoverSpot(Context, Score);
+	}
+	return Score;
 }
 
 namespace
@@ -444,6 +471,23 @@ AOxiAICharacter::AOxiAICharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	AIControllerClass = AOxiAIController::StaticClass();
+}
+
+/**
+ *
+ */
+AOxiWeapon* AOxiAICharacter::GetWeapon() const
+{
+	TArray<AActor*> AttachedActors;
+	GetAttachedActors(AttachedActors, true, true);
+	for (AActor* const Actor : AttachedActors)
+	{
+		if (AOxiWeapon* const Weapon = Cast<AOxiWeapon>(Actor))
+		{
+			return Weapon;
+		}
+	}
+	return nullptr;
 }
 
 /**

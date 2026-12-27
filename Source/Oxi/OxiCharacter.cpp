@@ -194,13 +194,22 @@ bool AOxiCharacter::AcquireCover(AOxiCover* const cover, const FVector threatLoc
 		return false;
 	}
 
-	UOxiCoverSpotComponent* const Spot = cover->GetBestCoverSpot(threatLocation);
-	if (cover->AddUser(this, Spot) == false)
+	return AcquireCoverSpot(cover, cover->GetBestCoverSpot(threatLocation));
+}
+
+/**
+ *
+ */
+bool AOxiCharacter::AcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot)
+{
+	ReleaseCover();
+
+	if (Cover == nullptr || Cover->AddUser(this, Spot) == false)
 	{
 		return false;
 	}
 
-	CurrentCover = cover;
+	CurrentCover = Cover;
 	CurrentCoverSpot = Spot;
 	return true;
 }

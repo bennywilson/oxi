@@ -97,6 +97,9 @@ public:
 	UFUNCTION(BlueprintCallable)
 	bool AcquireCover(AOxiCover* const Cover, FVector threatLocation);
 
+	/** Releases the current cover, then takes Spot on Cover. Returns false when Spot is taken or isn't one of Cover's spots. */
+	bool AcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot);
+
 	/** Frees the current cover and spot. Does nothing without cover. */
 	UFUNCTION(BlueprintCallable)
 	void ReleaseCover();
@@ -105,7 +108,7 @@ public:
 	AOxiCover* GetCurrentCover() const { return CurrentCover; }
 
 	/** Returns the cover spot this character holds, or null without cover. */
-	const UOxiCoverSpotComponent* GetCurrentCoverSpot() const { return CurrentCoverSpot; }
+	UOxiCoverSpotComponent* GetCurrentCoverSpot() const { return CurrentCoverSpot; }
 
 	const TMap<FName, float>& GetHitBoneToDamageMultiplier() const { return HitBoneToDamageMultiplier; }
 
@@ -127,7 +130,7 @@ protected:
 	AOxiCover* CurrentCover;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	const UOxiCoverSpotComponent* CurrentCoverSpot;
+	UOxiCoverSpotComponent* CurrentCoverSpot;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	const AOxiSquad* Squad;

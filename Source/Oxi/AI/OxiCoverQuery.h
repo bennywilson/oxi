@@ -31,6 +31,10 @@ struct FOxiCoverSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "1.0"))
 	float SpacingDistance = 300.0f;
 
+	/** Score by which a new spot must beat the current spot to count as better. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
+	float SwitchMargin = 0.5f;
+
 	/** Weight of the term for a short path to the spot. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
 	float DistanceWeight = 1.0f;

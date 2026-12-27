@@ -6,12 +6,13 @@
 #include "AIController.h"
 #include "OxiAIController.generated.h"
 
+class UOxiCoverComponent;
 class UOxiDamageComponent;
 class UOxiThreatComponent;
 class UStateTreeAIComponent;
 enum EWoundLevel : uint8;
 
-/** Runs the State Tree and threat checks from the possessed enemy's profile. Both stop when the enemy dies or is unpossessed. */
+/** Runs the State Tree, threat checks and cover checks from the possessed enemy's profile. All stop when the enemy dies or is unpossessed. */
 UCLASS()
 class OXI_API AOxiAIController : public AAIController
 {
@@ -43,4 +44,8 @@ private:
 	/** Measures the threat to the possessed enemy. Starts only on possess. */
 	UPROPERTY(VisibleAnywhere, Category = "AI")
 	TObjectPtr<UOxiThreatComponent> ThreatComponent;
+
+	/** Keeps the possessed enemy's cover choice current. Starts only on possess. */
+	UPROPERTY(VisibleAnywhere, Category = "AI")
+	TObjectPtr<UOxiCoverComponent> CoverComponent;
 };

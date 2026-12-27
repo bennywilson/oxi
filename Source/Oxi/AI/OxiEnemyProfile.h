@@ -48,6 +48,50 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Threat", meta = (ClampMin = "0.0"))
 	float ThreatDashLandingDistance = 600.0f;
 
+	/** Shots in one burst. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "1"))
+	int32 BurstShots = 3;
+
+	/** Time between shots in a burst (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.05"))
+	float ShotInterval = 0.25f;
+
+	/** Time from raising the weapon to the first shot of a burst (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
+	float BurstRaiseTime = 0.3f;
+
+	/** Age of the threat location that shots aim at (s, clamped to 0.5). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float AimLag = 0.2f;
+
+	/** Spread multiplier the weapon gets against a still threat. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
+	float AimSpread = 1.0f;
+
+	/** Spread multiplier added against a threat strafing at StrafeSpreadSpeed or faster. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
+	float StrafeSpread = 2.0f;
+
+	/** Sideways threat speed that adds the full StrafeSpread (cm/s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "1.0"))
+	float StrafeSpreadSpeed = 600.0f;
+
+	/** Time a reload takes (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
+	float ReloadTime = 2.0f;
+
+	/** Base weight of firing at once when the threat comes close. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reactions", meta = (ClampMin = "0.0"))
+	float SnapFireWeight = 1.0f;
+
+	/** Base weight of falling back to cover when the threat comes close. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reactions", meta = (ClampMin = "0.0"))
+	float FleeWeight = 1.0f;
+
+	/** Base weight of charging the threat when it comes close. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reactions", meta = (ClampMin = "0.0"))
+	float RushWeight = 1.0f;
+
 	/** Distances and weights for this enemy's cover searches. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover")
 	FOxiCoverSettings CoverSettings;

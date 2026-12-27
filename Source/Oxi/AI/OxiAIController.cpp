@@ -1,6 +1,7 @@
 // ELP 2026
 
 #include "AI/OxiAIController.h"
+#include "AI/OxiCoverComponent.h"
 #include "AI/OxiEnemyProfile.h"
 #include "AI/OxiThreatComponent.h"
 #include "Components/OxiDamageComponent.h"
@@ -30,6 +31,7 @@ AOxiAIController::AOxiAIController(const FObjectInitializer& ObjectInitializer)
 	StateTreeComponent->SetStartLogicAutomatically(false);
 
 	ThreatComponent = CreateDefaultSubobject<UOxiThreatComponent>(TEXT("ThreatComponent"));
+	CoverComponent = CreateDefaultSubobject<UOxiCoverComponent>(TEXT("CoverComponent"));
 }
 
 #if WITH_GAMEPLAY_DEBUGGER
@@ -54,7 +56,7 @@ void AOxiAIController::OnPossess(APawn* InPawn)
 		return;
 	}
 
-	const AOxiAICharacter* const OxiCharacter = Cast<AOxiAICharacter>(PossessedPawn);
+	AOxiAICharacter* const OxiCharacter = Cast<AOxiAICharacter>(PossessedPawn);
 	const UOxiEnemyProfile* const Profile = (OxiCharacter != nullptr) ? OxiCharacter->GetProfile() : nullptr;
 	if (Profile == nullptr || Profile->StateTreeRef.IsValid() == false)
 	{
@@ -69,6 +71,7 @@ void AOxiAIController::OnPossess(APawn* InPawn)
 	}
 
 	ThreatComponent->StartChecks(*PossessedPawn, *Profile);
+	CoverComponent->StartChecks(*OxiCharacter, *Profile, *ThreatComponent);
 
 	StateTreeComponent->SetStateTreeReference(Profile->StateTreeRef);
 	StateTreeComponent->StartLogic();
@@ -86,6 +89,7 @@ void AOxiAIController::OnUnPossess()
 	}
 
 	ThreatComponent->StopChecks();
+	CoverComponent->StopChecks();
 
 	Super::OnUnPossess();
 }
@@ -95,6 +99,7 @@ void AOxiAIController::OnPawnDeath(UOxiDamageComponent* const DamageComp, AActor
 {
 	DamageComp->OnDeath.RemoveAll(this);
 	ThreatComponent->StopChecks();
+	CoverComponent->StopChecks();
 	StateTreeComponent->StopLogic(TEXT("Death"));
 }
 

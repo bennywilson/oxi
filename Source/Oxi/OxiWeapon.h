@@ -45,6 +45,18 @@ public:
 	/** Returns true from the start of a reload until it completes. */
 	bool IsReloading() const { return bReloadInProgress; }
 
+	/** Returns the rounds left in the clip. */
+	int32 GetCurrentAmmoCount() const { return CurrentAmmoCount; }
+
+	/** Returns the rounds a full clip holds. */
+	int32 GetClipSize() const { return ClipSize; }
+
+	/** Fills the clip. */
+	void RefillAmmo() { CurrentAmmoCount = ClipSize; }
+
+	/** Returns the world location of Mesh1P's MuzzleFlash socket, or the weapon's location without one. */
+	FVector GetMuzzleLocation() const;
+
 protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
