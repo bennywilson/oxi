@@ -14,7 +14,13 @@
 namespace
 {
 	// Distance from a cover spot that counts as arrived (cm)
-	constexpr float SpotArrivalDistance = 75.0f;
+	constexpr float SpotArrivalDistance = 25.0f;
+
+	// Distance from a cover spot that counts as arrived once the path ends short of it (cm)
+	constexpr float SpotNearDistance = 75.0f;
+
+	// Distance ahead of a cover spot that a soldier in it looks at (cm)
+	constexpr float SpotFacingDistance = 1000.0f;
 
 	// Longest walk to a cover spot (s)
 	constexpr float MaxMoveToCoverTime = 8.0f;
@@ -54,6 +60,16 @@ namespace
 			}
 			return (Spot->GetLeftLeanVisibilityToTarget() > Spot->GetRightLeanVisibilityToTarget())
 				? EOxiSoldierAnimState::LeanLeftStanding : EOxiSoldierAnimState::LeanRightStanding;
+		}
+	}
+
+	// Turns the soldier toward the facing of his held spot. Does nothing without a spot.
+	void FaceCoverSpot(AAIController& AIController, const AOxiAICharacter& Soldier)
+	{
+		if (const UOxiCoverSpotComponent* const Spot = Soldier.GetCurrentCoverSpot())
+		{
+			const FVector Facing = Spot->GetComponentRotation().Vector().GetSafeNormal2D();
+			AIController.SetFocalPoint(Spot->GetComponentLocation() + Facing * SpotFacingDistance, EAIFocusPriority::Gameplay);
 		}
 	}
 
@@ -115,12 +131,13 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 	const FVector SpotLocation = Best.Spot->GetComponentLocation();
 	if (FVector::Dist2D(Soldier->GetActorLocation(), SpotLocation) <= SpotArrivalDistance)
 	{
+		FaceCoverSpot(*Data.AIController, *Soldier);
 		Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Hide, false));
 		return EStateTreeRunStatus::Succeeded;
 	}
 
 	Data.AIController->ClearFocus(EAIFocusPriority::Gameplay);
-	const EPathFollowingRequestResult::Type Result = Data.AIController->MoveToLocation(SpotLocation, SpotArrivalDistance * 0.5f);
+	const EPathFollowingRequestResult::Type Result = Data.AIController->MoveToLocation(SpotLocation, SpotArrivalDistance * 0.5f, false);
 	if (Result == EPathFollowingRequestResult::Failed)
 	{
 		Soldier->ReleaseCover();
@@ -143,14 +160,17 @@ EStateTreeRunStatus FOxiMoveToCoverTask::Tick(FStateTreeExecutionContext& Contex
 		return EStateTreeRunStatus::Failed;
 	}
 
-	if (FVector::Dist2D(Soldier->GetActorLocation(), Spot->GetComponentLocation()) <= SpotArrivalDistance)
+	const float SpotDistance = FVector::Dist2D(Soldier->GetActorLocation(), Spot->GetComponentLocation());
+	const bool bPathEnded = Data.AIController->GetMoveStatus() == EPathFollowingStatus::Idle;
+	if (SpotDistance <= SpotArrivalDistance || (bPathEnded && SpotDistance <= SpotNearDistance))
 	{
 		Data.AIController->StopMovement();
+		FaceCoverSpot(*Data.AIController, *Soldier);
 		Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Hide, false));
 		return EStateTreeRunStatus::Succeeded;
 	}
 
-	if (Data.AIController->GetMoveStatus() == EPathFollowingStatus::Idle || Data.ElapsedTime > MaxMoveToCoverTime)
+	if (bPathEnded || Data.ElapsedTime > MaxMoveToCoverTime)
 	{
 		return EStateTreeRunStatus::Failed;
 	}
@@ -188,7 +208,14 @@ EStateTreeRunStatus FOxiFireBurstTask::EnterState(FStateTreeExecutionContext& Co
 		return EStateTreeRunStatus::Failed;
 	}
 
-	Data.AIController->SetFocus(Snapshot.Threat, EAIFocusPriority::Gameplay);
+	if (Spot != nullptr)
+	{
+		FaceCoverSpot(*Data.AIController, *Soldier);
+	}
+	else
+	{
+		Data.AIController->SetFocus(Snapshot.Threat, EAIFocusPriority::Gameplay);
+	}
 	Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Fire, Data.bPointBlank));
 	Data.NextShotTime = Soldier->GetProfile()->BurstRaiseTime;
 	return EStateTreeRunStatus::Running;
@@ -247,6 +274,7 @@ EStateTreeRunStatus FOxiReloadTask::EnterState(FStateTreeExecutionContext& Conte
 		return EStateTreeRunStatus::Succeeded;
 	}
 
+	FaceCoverSpot(*Data.AIController, *Soldier);
 	Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Reload, false));
 	return EStateTreeRunStatus::Running;
 }
@@ -277,6 +305,7 @@ EStateTreeRunStatus FOxiHideTask::EnterState(FStateTreeExecutionContext& Context
 	const FInstanceDataType& Data = Context.GetInstanceData(*this);
 	if (AOxiAICharacter* const Soldier = GetSoldier(Data.AIController))
 	{
+		FaceCoverSpot(*Data.AIController, *Soldier);
 		Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Hide, false));
 	}
 	return EStateTreeRunStatus::Running;

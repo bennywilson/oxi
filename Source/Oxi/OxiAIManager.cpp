@@ -133,6 +133,9 @@ namespace
 	constexpr float StandHeadHeight = 160.0f;
 	constexpr float StandChestHeight = 120.0f;
 
+	// Sideways distance from a hiding user's center to each shoulder (cm).
+	constexpr float ShoulderHalfWidth = 30.0f;
+
 	// Most navigation path queries one cover search runs.
 	constexpr int32 MaxPathQueries = 8;
 
@@ -201,7 +204,8 @@ namespace
 		// Spots behind the line through the threat square to the querier, or inside MinThreatDistance, are on the wrong side.
 		const FVector ThreatToSpot = SpotLocation - Context.ThreatLocation;
 		const FVector ThreatToQuerier = Context.QuerierLocation - Context.ThreatLocation;
-		if (FVector2D::DotProduct(FVector2D(ThreatToSpot), FVector2D(ThreatToQuerier)) <= 0.0f || ThreatToSpot.Size() < Settings.MinThreatDistance)
+		if (FVector2D::DotProduct(FVector2D(ThreatToSpot), FVector2D(ThreatToQuerier)) <= 0.0f
+			|| ThreatToSpot.Size() < Settings.MinThreatDistance)
 		{
 			return EOxiCoverReject::WrongSide;
 		}
@@ -209,12 +213,15 @@ namespace
 		const bool bCrouchCover = Cover.IsCrouchCover();
 		const FVector Head = SpotLocation + FVector(0.0f, 0.0f, bCrouchCover ? CrouchHeadHeight : StandHeadHeight);
 		const FVector Chest = SpotLocation + FVector(0.0f, 0.0f, bCrouchCover ? CrouchChestHeight : StandChestHeight);
+		const FVector Shoulder = FVector(-ThreatToSpot.Y, ThreatToSpot.X, 0.0f).GetSafeNormal() * ShoulderHalfWidth;
 		const AActor& Threat = *Context.Query.Threat;
 		const AActor& Querier = *Context.Query.Querier;
-		if (OxiAITrace::IsTraceClear(Context.World, Context.ThreatEyes, Head, Threat, Querier)
-			|| OxiAITrace::IsTraceClear(Context.World, Context.ThreatEyes, Chest, Threat, Querier))
+		for (const FVector& Point : { Head, Chest, Chest + Shoulder, Chest - Shoulder })
 		{
-			return EOxiCoverReject::Visible;
+			if (OxiAITrace::IsTraceClear(Context.World, Context.ThreatEyes, Point, Threat, Querier))
+			{
+				return EOxiCoverReject::Visible;
+			}
 		}
 
 		return EOxiCoverReject::None;
