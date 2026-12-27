@@ -38,6 +38,13 @@ TAutoConsoleVariable<int32> CVarCoverSpotDebug(
 	ECVF_Cheat
 );
 
+TAutoConsoleVariable<int32> CVarMaxShooters(
+	TEXT("oxi.ai.maxshooters"),
+	2,
+	TEXT("Most enemies that fire bursts at once. Reactions and shots on the move ignore the limit."),
+	ECVF_Cheat
+);
+
 TAutoConsoleVariable<int32> CVarEnableAI(
 	TEXT("oxi.enableai"),
 	1,
@@ -408,6 +415,66 @@ int32 UOxiAIManager::FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCover
 /**
  *
  */
+bool UOxiAIManager::TryTakeShootToken(const AActor& Shooter)
+{
+	// Holders that died or lost their controller give their token back.
+	ShootTokenHolders.RemoveAll([](const TWeakObjectPtr<const AActor>& Holder)
+	{
+		const APawn* const Pawn = Cast<APawn>(Holder.Get());
+		return Pawn == nullptr || Pawn->GetController() == nullptr;
+	});
+	if (ShootTokenHolders.Contains(&Shooter))
+	{
+		return true;
+	}
+	if (ShootTokenHolders.Num() >= CVarMaxShooters.GetValueOnGameThread())
+	{
+		return false;
+	}
+	ShootTokenHolders.Add(&Shooter);
+	return true;
+}
+
+void UOxiAIManager::ReleaseShootToken(const AActor& Shooter)
+{
+	ShootTokenHolders.Remove(&Shooter);
+}
+
+bool UOxiAIManager::CanPush(const AActor& InPusher) const
+{
+	const APawn* const CurrentPusher = Cast<APawn>(Pusher.Get());
+	const bool bOtherPushing = CurrentPusher != nullptr && CurrentPusher != &InPusher && CurrentPusher->GetController() != nullptr;
+	const double* const NextTime = NextPushTimes.Find(&InPusher);
+	return bOtherPushing == false && (NextTime == nullptr || InPusher.GetWorld()->GetTimeSeconds() >= *NextTime);
+}
+
+bool UOxiAIManager::TryStartPush(const AActor& InPusher, const float Weight, const float Cooldown, const float RetryTime)
+{
+	if (CanPush(InPusher) == false)
+	{
+		return false;
+	}
+
+	const double Now = InPusher.GetWorld()->GetTimeSeconds();
+	if (FMath::FRand() >= Weight)
+	{
+		NextPushTimes.Add(&InPusher, Now + RetryTime);
+		return false;
+	}
+
+	Pusher = &InPusher;
+	NextPushTimes.Add(&InPusher, Now + Cooldown);
+	return true;
+}
+
+void UOxiAIManager::EndPush(const AActor& InPusher)
+{
+	if (Pusher.Get() == &InPusher)
+	{
+		Pusher = nullptr;
+	}
+}
+
 FOxiCoverSpotScore UOxiAIManager::RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover& Cover, UOxiCoverSpotComponent& Spot) const
 {
 	const UWorld* const World = GetWorld();

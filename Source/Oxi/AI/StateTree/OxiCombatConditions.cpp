@@ -17,6 +17,23 @@ namespace
 	// Divides raw reaction scores into the 0 to 1 range that State Tree clamps considerations to
 	constexpr float ReactionScoreDivisor = 6.0f;
 
+	// Returns true when Snapshot's threat leaves Soldier an opening to push and his profile and the push token allow one.
+	bool HasPushOpening(const AOxiAICharacter& Soldier, const FOxiThreatSnapshot& Snapshot)
+	{
+		const UOxiEnemyProfile* const Profile = Soldier.GetProfile();
+		const UOxiAIManager* const AIManager = GetOxiAIManager(const_cast<AOxiAICharacter*>(&Soldier));
+		if (Profile == nullptr || AIManager == nullptr || Snapshot.Threat == nullptr || Profile->PushWeight <= 0.0f)
+		{
+			return false;
+		}
+		if (Snapshot.Distance > Profile->PushDistance || AIManager->CanPush(Soldier) == false)
+		{
+			return false;
+		}
+		return Snapshot.bIsThreatReloading || Snapshot.ThreatDashChargeLevel < 1.0f
+			|| Snapshot.ThreatHealthFraction <= Profile->PushHealthFraction || Snapshot.TimeSinceAimedAt >= Profile->PushUnaimedTime;
+	}
+
 	// Returns true when Soldier's clip is empty. False without a weapon.
 	bool IsClipEmpty(const AOxiAICharacter& Soldier)
 	{
@@ -60,6 +77,9 @@ bool FOxiSoldierCondition::TestCondition(FStateTreeExecutionContext& Context) co
 	case EOxiSoldierCheck::IsThreatClose:
 		bResult = ThreatComp->GetSnapshot().bIsClose;
 		break;
+	case EOxiSoldierCheck::HasPushOpening:
+		bResult = HasPushOpening(*Soldier, ThreatComp->GetSnapshot());
+		break;
 	}
 	return bResult != bInvert;
 }
@@ -84,7 +104,8 @@ float FOxiReactionConsideration::GetScore(FStateTreeExecutionContext& Context) c
 	case EOxiReaction::SnapFire:
 	{
 		const FVector SoldierLocation = Soldier->GetActorLocation();
-		const FVector ToThreat = (Snapshot.Threat != nullptr) ? (Snapshot.Threat->GetActorLocation() - SoldierLocation).GetSafeNormal2D() : FVector::ZeroVector;
+		const FVector ToThreat = (Snapshot.Threat != nullptr)
+			? (Snapshot.Threat->GetActorLocation() - SoldierLocation).GetSafeNormal2D() : FVector::ZeroVector;
 		const float FacingDot = Soldier->GetActorForwardVector().GetSafeNormal2D() | ToThreat;
 		const bool bFacing = FacingDot >= FMath::Cos(FMath::DegreesToRadians(FacingAngle));
 		RawScore = Profile->SnapFireWeight * (bClipEmpty ? 0.1f : 1.0f) * (bFacing ? 1.5f : 1.0f) * (Snapshot.bIsAimedAt ? 1.0f : 1.5f);

@@ -56,6 +56,7 @@ void UOxiThreatComponent::StopChecks()
 
 	BindThreatDash(nullptr);
 	ThreatHistory.Reset();
+	LastAimedTime = -1.0;
 	Enemy = nullptr;
 	Profile = nullptr;
 	Snapshot = FOxiThreatSnapshot();
@@ -209,6 +210,11 @@ void UOxiThreatComponent::RunChecks()
 	const bool bIsInAimAngle = Snapshot.bIsExposed && Snapshot.AimAngle <= Profile->ThreatAimAngle;
 	Snapshot.AimedTime = bIsInAimAngle ? Snapshot.AimedTime + DeltaSeconds : 0.0f;
 	Snapshot.bIsAimedAt = bIsInAimAngle && Snapshot.AimedTime >= Profile->ThreatAimedTime;
+	if (Snapshot.AimAngle <= Profile->ThreatAimAngle || LastAimedTime < 0.0)
+	{
+		LastAimedTime = Now;
+	}
+	Snapshot.TimeSinceAimedAt = static_cast<float>(Now - LastAimedTime);
 
 	Snapshot.TimeSinceHit = (LastHitTime >= 0.0) ? static_cast<float>(Now - LastHitTime) : -1.0f;
 	Snapshot.bWasJustHit = LastHitTime >= 0.0 && Snapshot.TimeSinceHit <= Profile->ThreatJustHitTime;

@@ -100,6 +100,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.05"))
 	float StrafeShotInterval = 0.5f;
 
+	/** Chance that he charges on each push opening (0 never, 1 always). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float PushWeight = 0.3f;
+
+	/** Largest threat distance at which an opening starts a push (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0"))
+	float PushDistance = 1500.0f;
+
+	/** Shortest time between two of his pushes (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0"))
+	float PushCooldown = 8.0f;
+
+	/** Time after a push opening he passed up before he rolls PushWeight again (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0"))
+	float PushRetryTime = 2.0f;
+
+	/** Threat health fraction at or below which the threat counts as an opening (0 to 1). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float PushHealthFraction = 0.4f;
+
+	/** Time the threat must go without aiming at him, exposed or hidden, to count as an opening (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0"))
+	float PushUnaimedTime = 2.0f;
+
 	/** Base weight of firing at once when the threat comes close. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reactions", meta = (ClampMin = "0.0"))
 	float SnapFireWeight = 1.0f;

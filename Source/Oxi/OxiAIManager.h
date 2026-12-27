@@ -120,6 +120,24 @@ public:
 	/** Rates Spot on Cover for Query with every gate and term except the path check. Query must have a querier and a threat. */
 	FOxiCoverSpotScore RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover& Cover, UOxiCoverSpotComponent& Spot) const;
 
+	/** Gives Shooter a shoot token. Returns true when Shooter holds one, false when oxi.ai.maxshooters others hold them. */
+	bool TryTakeShootToken(const AActor& Shooter);
+
+	/** Returns Shooter's shoot token. Does nothing when Shooter holds none. */
+	void ReleaseShootToken(const AActor& Shooter);
+
+	/** Returns true when no other enemy is pushing and Pusher's push cooldown has passed. */
+	bool CanPush(const AActor& Pusher) const;
+
+	/**
+	 * Rolls Weight for Pusher to start a push when CanPush allows one. On success Pusher holds the push and waits Cooldown seconds
+	 * before the next. On a failed roll Pusher waits RetryTime seconds before rolling again. Returns true when the push starts.
+	 */
+	bool TryStartPush(const AActor& Pusher, const float Weight, const float Cooldown, const float RetryTime);
+
+	/** Ends Pusher's push. Does nothing when Pusher isn't pushing. */
+	void EndPush(const AActor& Pusher);
+
 	TArray<AOxiCover*>& GetCoverList() { return CoverList; }
 
 	uint32 GetNextCoverIndex() const { return NextCoverIndex; }
@@ -149,6 +167,15 @@ private:
 
 	int32 NextCoverIndex = 1;
 	int32 CurrentCoverVisTest = 1;
+
+	/** Enemies holding a shoot token. */
+	TArray<TWeakObjectPtr<const AActor>> ShootTokenHolders;
+
+	/** Enemy pushing. Null when no one is. */
+	TWeakObjectPtr<const AActor> Pusher;
+
+	/** World time before which each enemy may not start a push (s). */
+	TMap<TWeakObjectPtr<const AActor>, double> NextPushTimes;
 
 public:
 	const static int VisCellWidth = 16 * 3;

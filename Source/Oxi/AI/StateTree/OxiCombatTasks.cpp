@@ -333,6 +333,7 @@ EStateTreeRunStatus FOxiFireBurstTask::EnterState(FStateTreeExecutionContext& Co
 	FInstanceDataType& Data = Context.GetInstanceData(*this);
 	Data.ShotsFired = 0;
 	Data.ElapsedTime = 0.0f;
+	Data.ShootTokenHolder = nullptr;
 
 	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
 	const UOxiThreatComponent* const ThreatComp = GetControllerComponent<UOxiThreatComponent>(Data.AIController);
@@ -344,10 +345,20 @@ EStateTreeRunStatus FOxiFireBurstTask::EnterState(FStateTreeExecutionContext& Co
 
 	const FOxiThreatSnapshot& Snapshot = ThreatComp->GetSnapshot();
 	const UOxiCoverSpotComponent* const Spot = Data.bPointBlank ? nullptr : Soldier->GetCurrentCoverSpot();
-	const bool bCanSeeThreat = (Spot != nullptr) ? Spot->GetPeekVisibilityToTarget() > 0.0f : Snapshot.bHasLineOfSight;
+	const bool bCanSeeThreat = Snapshot.bHasLineOfSight || (Spot != nullptr && Spot->GetPeekVisibilityToTarget() > 0.0f);
 	if (Snapshot.Threat == nullptr || bCanSeeThreat == false)
 	{
 		return EStateTreeRunStatus::Failed;
+	}
+
+	if (Data.bNeedsShootToken)
+	{
+		UOxiAIManager* const AIManager = GetOxiAIManager(Data.AIController);
+		if (AIManager == nullptr || AIManager->TryTakeShootToken(*Soldier) == false)
+		{
+			return EStateTreeRunStatus::Failed;
+		}
+		Data.ShootTokenHolder = Soldier;
 	}
 
 	if (Spot != nullptr)
@@ -393,11 +404,19 @@ EStateTreeRunStatus FOxiFireBurstTask::Tick(FStateTreeExecutionContext& Context,
 
 void FOxiFireBurstTask::ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
 {
-	const FInstanceDataType& Data = Context.GetInstanceData(*this);
+	FInstanceDataType& Data = Context.GetInstanceData(*this);
 	if (Data.AIController != nullptr)
 	{
 		Data.AIController->ClearFocus(EAIFocusPriority::Gameplay);
 	}
+
+	const AActor* const Holder = Data.ShootTokenHolder.Get();
+	UOxiAIManager* const AIManager = (Data.AIController != nullptr) ? GetOxiAIManager(Data.AIController) : nullptr;
+	if (Holder != nullptr && AIManager != nullptr)
+	{
+		AIManager->ReleaseShootToken(*Holder);
+	}
+	Data.ShootTokenHolder = nullptr;
 }
 
 EStateTreeRunStatus FOxiReloadTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
@@ -464,6 +483,7 @@ EStateTreeRunStatus FOxiRushTask::EnterState(FStateTreeExecutionContext& Context
 {
 	FInstanceDataType& Data = Context.GetInstanceData(*this);
 	Data.ElapsedTime = 0.0f;
+	Data.bHoldsPush = false;
 
 	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
 	const UOxiThreatComponent* const ThreatComp = GetControllerComponent<UOxiThreatComponent>(Data.AIController);
@@ -471,6 +491,18 @@ EStateTreeRunStatus FOxiRushTask::EnterState(FStateTreeExecutionContext& Context
 	if (Soldier == nullptr || Threat == nullptr)
 	{
 		return EStateTreeRunStatus::Failed;
+	}
+
+	if (Data.bPush)
+	{
+		UOxiAIManager* const AIManager = GetOxiAIManager(Data.AIController);
+		const UOxiEnemyProfile* const Profile = Soldier->GetProfile();
+		if (AIManager == nullptr || Profile == nullptr
+			|| AIManager->TryStartPush(*Soldier, Profile->PushWeight, Profile->PushCooldown, Profile->PushRetryTime) == false)
+		{
+			return EStateTreeRunStatus::Failed;
+		}
+		Data.bHoldsPush = true;
 	}
 
 	Soldier->ReleaseCover();
@@ -513,9 +545,17 @@ EStateTreeRunStatus FOxiRushTask::Tick(FStateTreeExecutionContext& Context, cons
 
 void FOxiRushTask::ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
 {
-	const FInstanceDataType& Data = Context.GetInstanceData(*this);
+	FInstanceDataType& Data = Context.GetInstanceData(*this);
 	if (Data.AIController != nullptr && Data.AIController->GetMoveStatus() != EPathFollowingStatus::Idle)
 	{
 		Data.AIController->StopMovement();
 	}
+
+	const AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
+	UOxiAIManager* const AIManager = GetOxiAIManager(Data.AIController);
+	if (Data.bHoldsPush && Soldier != nullptr && AIManager != nullptr)
+	{
+		AIManager->EndPush(*Soldier);
+	}
+	Data.bHoldsPush = false;
 }

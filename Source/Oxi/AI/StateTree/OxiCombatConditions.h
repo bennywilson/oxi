@@ -23,6 +23,8 @@ enum class EOxiSoldierCheck : uint8
 	HasLineOfSight,
 	/** The threat is inside his close range. */
 	IsThreatClose,
+	/** The threat is within his push distance and reloading, without a dash charge, hurt or not aiming at him, and he may push. */
+	HasPushOpening,
 };
 
 USTRUCT()

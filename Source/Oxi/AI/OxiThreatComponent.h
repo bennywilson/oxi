@@ -88,6 +88,10 @@ struct FOxiThreatSnapshot
 	/** Time since the threat's latest dash started (s). Negative before its first dash. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	float TimeSinceThreatDash = -1.0f;
+
+	/** Time since the threat last aimed within the profile's ThreatAimAngle of the enemy, exposed or not, or since checks started (s). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float TimeSinceAimedAt = 0.0f;
 };
 
 /**
@@ -167,6 +171,9 @@ private:
 
 	/** World time of the latest reaction event (s). Negative before the first. */
 	double LastReactionTime = -1.0;
+
+	/** World time the threat last aimed at the enemy, or of the first check (s). Negative before the first check. */
+	double LastAimedTime = -1.0;
 
 	/** Sends Tag unless a reaction event went out within the profile's ReactionCooldown. */
 	void SendReactionEvent(const FGameplayTag& Tag);
