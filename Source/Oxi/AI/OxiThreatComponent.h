@@ -7,7 +7,9 @@
 #include "Components/OxiDamageComponent.h"
 #include "OxiThreatComponent.generated.h"
 
+class UOxiDashAbility;
 class UOxiEnemyProfile;
+struct FGameplayTag;
 
 /** What an enemy knows about its threat. UOxiThreatComponent refreshes it every check. */
 USTRUCT(BlueprintType)
@@ -78,11 +80,20 @@ struct FOxiThreatSnapshot
 	/** The threat is a player whose equipped weapon is reloading. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	bool bIsThreatReloading = false;
+
+	/** Where the threat's latest dash ends, ignoring collision (world space). Zero before its first dash. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	FVector ThreatDashEndLocation = FVector::ZeroVector;
+
+	/** Time since the threat's latest dash started (s). Negative before its first dash. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
+	float TimeSinceThreatDash = -1.0f;
 };
 
 /**
  * Measures the threat to the controlled enemy every CheckInterval seconds and keeps the result in a snapshot.
- * The threat is the first player's pawn.
+ * The threat is the first player's pawn. Sends an AI.Threat event to the owner's State Tree when the threat
+ * comes close, gets a clear line, holds its aim, lands a hit after a quiet spell, or dashes to near the enemy.
  */
 UCLASS(ClassGroup = (AI))
 class OXI_API UOxiThreatComponent : public UActorComponent
@@ -110,6 +121,15 @@ private:
 	UFUNCTION()
 	void OnEnemyTakeDamage(AActor* DamagedActor, FOxiDamageInfo DamageInfo);
 
+	UFUNCTION()
+	void OnThreatDashStarted(UOxiDashAbility* Dash, FVector StartLocation, FVector TargetEndLocation);
+
+	/** Listens to NewThreatDash's OnDashStarted and stops listening to the previous one. Null stops listening. */
+	void BindThreatDash(UOxiDashAbility* const NewThreatDash);
+
+	/** Sends Tag to the owner's State Tree while it runs, and logs it to the Visual Logger. */
+	void SendThreatEvent(const FGameplayTag& Tag) const;
+
 	// Seconds between checks
 	static constexpr float CheckInterval = 0.1f;
 
@@ -128,6 +148,15 @@ private:
 
 	/** World time of the enemy's latest damage (s). Negative before any damage. */
 	double LastHitTime = -1.0;
+
+	/** World time the threat's latest dash started (s). Negative before its first dash. */
+	double LastThreatDashTime = -1.0;
+
+	/** Where the threat's latest dash ends, ignoring collision (world space). */
+	FVector LastThreatDashEndLocation = FVector::ZeroVector;
+
+	/** Dash ability that OnThreatDashStarted listens to. */
+	TWeakObjectPtr<UOxiDashAbility> BoundThreatDash;
 
 	FTimerHandle CheckTimerHandle;
 };

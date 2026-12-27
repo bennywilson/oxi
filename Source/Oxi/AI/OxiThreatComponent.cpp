@@ -1,30 +1,18 @@
 // ELP 2026
 
 #include "AI/OxiThreatComponent.h"
+#include "AI/OxiAITags.h"
+#include "AI/OxiAITrace.h"
 #include "AI/OxiEnemyProfile.h"
+#include "Components/StateTreeComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "OxiAIManager.h"
 #include "OxiCharacter.h"
 #include "OxiDashAbility.h"
 #include "TimerManager.h"
-
-namespace
-{
-	// Returns true when a visibility trace from Start to End hits nothing besides Threat, Enemy and the actors attached to them.
-	bool IsTraceClear(const UWorld& World, const FVector& Start, const FVector& End, const AActor& Threat, const AActor& Enemy)
-	{
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(OxiThreatTrace), false);
-		for (const AActor* const Actor : { &Threat, &Enemy })
-		{
-			TArray<AActor*> AttachedActors;
-			Actor->GetAttachedActors(AttachedActors, true, true);
-			Params.AddIgnoredActor(Actor);
-			Params.AddIgnoredActors(AttachedActors);
-		}
-		return World.LineTraceTestByChannel(Start, End, ECC_Visibility, Params) == false;
-	}
-}
+#include "VisualLogger/VisualLogger.h"
 
 UOxiThreatComponent::UOxiThreatComponent()
 {
@@ -39,6 +27,8 @@ void UOxiThreatComponent::StartChecks(APawn& InEnemy, const UOxiEnemyProfile& In
 	Profile = &InProfile;
 	LastCheckTime = GetWorld()->GetTimeSeconds();
 	LastHitTime = -1.0;
+	LastThreatDashTime = -1.0;
+	LastThreatDashEndLocation = FVector::ZeroVector;
 
 	if (UOxiDamageComponent* const DamageComp = InEnemy.FindComponentByClass<UOxiDamageComponent>())
 	{
@@ -65,6 +55,7 @@ void UOxiThreatComponent::StopChecks()
 		}
 	}
 
+	BindThreatDash(nullptr);
 	Enemy = nullptr;
 	Profile = nullptr;
 	Snapshot = FOxiThreatSnapshot();
@@ -79,7 +70,59 @@ void UOxiThreatComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void UOxiThreatComponent::OnEnemyTakeDamage(AActor* DamagedActor, FOxiDamageInfo DamageInfo)
 {
-	LastHitTime = GetWorld()->GetTimeSeconds();
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bWasJustHit = Profile != nullptr && LastHitTime >= 0.0 && Now - LastHitTime <= Profile->ThreatJustHitTime;
+	LastHitTime = Now;
+
+	if (bWasJustHit == false)
+	{
+		SendThreatEvent(OxiAITags::Threat_Hit);
+	}
+}
+
+void UOxiThreatComponent::OnThreatDashStarted(UOxiDashAbility* Dash, FVector StartLocation, FVector TargetEndLocation)
+{
+	LastThreatDashTime = GetWorld()->GetTimeSeconds();
+	LastThreatDashEndLocation = TargetEndLocation;
+	Snapshot.ThreatDashEndLocation = TargetEndLocation;
+	Snapshot.TimeSinceThreatDash = 0.0f;
+
+	if (IsValid(Enemy) && Profile != nullptr
+		&& FVector::Dist(Enemy->GetActorLocation(), TargetEndLocation) <= Profile->ThreatDashLandingDistance)
+	{
+		SendThreatEvent(OxiAITags::Threat_DashLanding);
+	}
+}
+
+void UOxiThreatComponent::BindThreatDash(UOxiDashAbility* const NewThreatDash)
+{
+	UOxiDashAbility* const OldThreatDash = BoundThreatDash.Get();
+	if (NewThreatDash == OldThreatDash)
+	{
+		return;
+	}
+
+	if (OldThreatDash != nullptr)
+	{
+		OldThreatDash->OnDashStarted.RemoveDynamic(this, &UOxiThreatComponent::OnThreatDashStarted);
+	}
+	if (NewThreatDash != nullptr)
+	{
+		NewThreatDash->OnDashStarted.AddDynamic(this, &UOxiThreatComponent::OnThreatDashStarted);
+	}
+	BoundThreatDash = NewThreatDash;
+}
+
+void UOxiThreatComponent::SendThreatEvent(const FGameplayTag& Tag) const
+{
+	UStateTreeComponent* const StateTree = GetOwner()->FindComponentByClass<UStateTreeComponent>();
+	if (StateTree == nullptr || StateTree->IsRunning() == false)
+	{
+		return;
+	}
+
+	UE_VLOG(GetOwner(), LogOxiAI, Log, TEXT("Threat event %s"), *Tag.ToString());
+	StateTree->SendStateTreeEvent(Tag);
 }
 
 void UOxiThreatComponent::RunChecks()
@@ -90,11 +133,18 @@ void UOxiThreatComponent::RunChecks()
 	LastCheckTime = Now;
 
 	APawn* const Threat = UGameplayStatics::GetPlayerPawn(this, 0);
+	UOxiDashAbility* const ThreatDashAbility = IsValid(Threat) ? Threat->FindComponentByClass<UOxiDashAbility>() : nullptr;
+	BindThreatDash(ThreatDashAbility);
+
 	if (IsValid(Enemy) == false || Profile == nullptr || IsValid(Threat) == false)
 	{
 		Snapshot = FOxiThreatSnapshot();
 		return;
 	}
+
+	const bool bWasClose = Snapshot.bIsClose;
+	const bool bWasExposed = Snapshot.bIsExposed;
+	const bool bWasAimedAt = Snapshot.bIsAimedAt;
 
 	Snapshot.Threat = Threat;
 
@@ -113,8 +163,8 @@ void UOxiThreatComponent::RunChecks()
 	FRotator EnemyView;
 	Enemy->GetActorEyesViewPoint(EnemyEyes, EnemyView);
 
-	Snapshot.bIsExposed = IsTraceClear(*World, ThreatEyes, EnemyCenter, *Threat, *Enemy);
-	Snapshot.bHasLineOfSight = IsTraceClear(*World, EnemyEyes, ThreatCenter, *Threat, *Enemy);
+	Snapshot.bIsExposed = OxiAITrace::IsTraceClear(*World, ThreatEyes, EnemyCenter, *Threat, *Enemy);
+	Snapshot.bHasLineOfSight = OxiAITrace::IsTraceClear(*World, EnemyEyes, ThreatCenter, *Threat, *Enemy);
 
 	const float ViewDot = ThreatView.Vector() | (EnemyCenter - ThreatEyes).GetSafeNormal();
 	Snapshot.AimAngle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(ViewDot, -1.0f, 1.0f)));
@@ -134,9 +184,24 @@ void UOxiThreatComponent::RunChecks()
 	const UOxiDamageComponent* const ThreatDamageComp = Threat->FindComponentByClass<UOxiDamageComponent>();
 	Snapshot.ThreatHealthFraction = (ThreatDamageComp != nullptr) ? ThreatDamageComp->GetHealthFraction() : 1.0f;
 
-	const UOxiDashAbility* const ThreatDashAbility = Threat->FindComponentByClass<UOxiDashAbility>();
 	Snapshot.ThreatDashChargeLevel = (ThreatDashAbility != nullptr) ? ThreatDashAbility->GetChargeLevel() : 0.0f;
 
 	const AOxiFirstPersonCharacter* const ThreatPlayer = Cast<AOxiFirstPersonCharacter>(Threat);
 	Snapshot.bIsThreatReloading = (ThreatPlayer != nullptr) && ThreatPlayer->IsReloading();
+
+	Snapshot.ThreatDashEndLocation = LastThreatDashEndLocation;
+	Snapshot.TimeSinceThreatDash = (LastThreatDashTime >= 0.0) ? static_cast<float>(Now - LastThreatDashTime) : -1.0f;
+
+	if (Snapshot.bIsClose && bWasClose == false)
+	{
+		SendThreatEvent(OxiAITags::Threat_Close);
+	}
+	if (Snapshot.bIsExposed && bWasExposed == false)
+	{
+		SendThreatEvent(OxiAITags::Threat_Exposed);
+	}
+	if (Snapshot.bIsAimedAt && bWasAimedAt == false)
+	{
+		SendThreatEvent(OxiAITags::Threat_Aimed);
+	}
 }

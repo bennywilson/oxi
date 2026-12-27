@@ -2,10 +2,16 @@
 
 #include "OxiAIManager.h"
 #include "AI/OxiAIController.h"
+#include "AI/OxiAITrace.h"
+#include "AI/OxiCoverQuery.h"
+#include "AI/OxiEnemyProfile.h"
 #include "Animation/AnimInstance.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/OxiHumanDamageComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "EngineUtils.h"
+#include "NavigationData.h"
+#include "NavigationSystem.h"
 #include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY(LogOxiAI);
@@ -116,6 +122,319 @@ void UOxiAIManager::FindCoverWithinRadius(TArray<AOxiCover*>& cover, const FVect
 			cover.Add(currentCover);
 		}
 	}
+}
+
+namespace
+{
+	// Heights of a hiding user's head and chest above the spot (cm).
+	constexpr float CrouchHeadHeight = 90.0f;
+	constexpr float CrouchChestHeight = 60.0f;
+	constexpr float StandHeadHeight = 160.0f;
+	constexpr float StandChestHeight = 120.0f;
+
+	// Most navigation path queries one cover search runs.
+	constexpr int32 MaxPathQueries = 8;
+
+	// Distance between the points along a path that a cover search traces against the threat's view (cm).
+	constexpr float PathSampleSpacing = 100.0f;
+
+	// Length at the start of a path that a cover search doesn't trace (cm).
+	constexpr float PathStartSkip = 200.0f;
+
+	// Positions and actors a cover search reads for every spot.
+	struct FCoverSearchContext
+	{
+		const FOxiCoverQuery& Query;
+		const UWorld& World;
+		FVector QuerierLocation;
+		FVector ThreatLocation;
+		FVector ThreatEyes;
+		const UOxiCoverSpotComponent* CurrentSpot;
+		TArray<FVector, TInlineAllocator<16>> HeldSpotLocations;
+	};
+
+	// Returns the first gate Spot fails, or None. Runs the visibility traces last.
+	EOxiCoverReject GetCoverSpotReject(const FCoverSearchContext& Context, const AOxiCover& Cover, const UOxiCoverSpotComponent& Spot)
+	{
+		const FOxiCoverSettings& Settings = Context.Query.Settings;
+		const AOxiCharacter* const Occupant = Spot.GetOccupant();
+		if (Occupant != nullptr && Occupant != Context.Query.Querier.Get())
+		{
+			return EOxiCoverReject::Taken;
+		}
+
+		if (Cover.GetCoverProtectionLevel() == EOxiCoverProtectionLevel::Broken)
+		{
+			return EOxiCoverReject::Broken;
+		}
+
+		const FVector SpotLocation = Spot.GetComponentLocation();
+		if (FVector::Dist(SpotLocation, Context.QuerierLocation) > Settings.SearchDistance)
+		{
+			return EOxiCoverReject::TooFar;
+		}
+
+		// Spots behind the line through the threat square to the querier, or inside MinThreatDistance, are on the wrong side.
+		const FVector ThreatToSpot = SpotLocation - Context.ThreatLocation;
+		const FVector ThreatToQuerier = Context.QuerierLocation - Context.ThreatLocation;
+		if (FVector2D::DotProduct(FVector2D(ThreatToSpot), FVector2D(ThreatToQuerier)) <= 0.0f || ThreatToSpot.Size() < Settings.MinThreatDistance)
+		{
+			return EOxiCoverReject::WrongSide;
+		}
+
+		const bool bCrouchCover = Cover.IsCrouchCover();
+		const FVector Head = SpotLocation + FVector(0.0f, 0.0f, bCrouchCover ? CrouchHeadHeight : StandHeadHeight);
+		const FVector Chest = SpotLocation + FVector(0.0f, 0.0f, bCrouchCover ? CrouchChestHeight : StandChestHeight);
+		const AActor& Threat = *Context.Query.Threat;
+		const AActor& Querier = *Context.Query.Querier;
+		if (OxiAITrace::IsTraceClear(Context.World, Context.ThreatEyes, Head, Threat, Querier)
+			|| OxiAITrace::IsTraceClear(Context.World, Context.ThreatEyes, Chest, Threat, Querier))
+		{
+			return EOxiCoverReject::Visible;
+		}
+
+		return EOxiCoverReject::None;
+	}
+
+	// Returns the weighted sum of Score's terms.
+	float GetWeightedScore(const FOxiCoverSettings& Settings, const FOxiCoverSpotScore& Score)
+	{
+		return Settings.DistanceWeight * Score.Distance + Settings.RangeWeight * Score.Range + Settings.PathWeight * Score.Path
+			+ Settings.SpacingWeight * Score.Spacing + Settings.AreaWeight * Score.Area
+			+ Settings.StickinessWeight * Score.Stickiness + Settings.PeekWeight * Score.Peek;
+	}
+
+	// Fills the terms and score of a spot that passed every gate. Rates distance by the straight line and leaves the path term at 1.
+	void ScoreCoverSpot(const FCoverSearchContext& Context, FOxiCoverSpotScore& Score)
+	{
+		const FOxiCoverQuery& Query = Context.Query;
+		const FOxiCoverSettings& Settings = Query.Settings;
+		const FVector SpotLocation = Score.Spot->GetComponentLocation();
+		const float SearchDistance = FMath::Max(Settings.SearchDistance, 1.0f);
+		const float PreferredRange = FMath::Max(Settings.PreferredRange, 1.0f);
+		const float SpacingDistance = FMath::Max(Settings.SpacingDistance, 1.0f);
+
+		Score.PathLength = FVector::Dist(Context.QuerierLocation, SpotLocation);
+		Score.Distance = 1.0f - FMath::Clamp(Score.PathLength / SearchDistance, 0.0f, 1.0f);
+
+		const float RangeError = FMath::Abs(FVector::Dist(Context.ThreatLocation, SpotLocation) - PreferredRange);
+		Score.Range = 1.0f - FMath::Clamp(RangeError / PreferredRange, 0.0f, 1.0f);
+
+		Score.Path = 1.0f;
+
+		float NearestHeldDistance = SpacingDistance;
+		for (const FVector& HeldLocation : Context.HeldSpotLocations)
+		{
+			NearestHeldDistance = FMath::Min(NearestHeldDistance, FVector::Dist(HeldLocation, SpotLocation));
+		}
+		Score.Spacing = NearestHeldDistance / SpacingDistance;
+
+		Score.Area = 1.0f;
+		if (Query.AreaRadius > 0.0f)
+		{
+			const float AreaOverrun = FVector::Dist(Query.AreaCenter, SpotLocation) - Query.AreaRadius;
+			Score.Area = 1.0f - FMath::Clamp(AreaOverrun / Query.AreaRadius, 0.0f, 1.0f);
+		}
+
+		Score.Stickiness = (Score.Spot.Get() == Context.CurrentSpot) ? 1.0f : 0.0f;
+		Score.Peek = Score.Spot->GetPeekVisibilityToTarget();
+		Score.Score = GetWeightedScore(Settings, Score);
+	}
+
+	// Returns the index of the highest-scoring spot that passed every gate, or INDEX_NONE.
+	// With bRequirePathChecked, spots without a checked path don't count.
+	int32 FindBestScore(const TArray<FOxiCoverSpotScore>& Scores, const bool bRequirePathChecked)
+	{
+		int32 BestIndex = INDEX_NONE;
+		for (int32 Index = 0; Index < Scores.Num(); Index++)
+		{
+			const FOxiCoverSpotScore& Score = Scores[Index];
+			if (Score.Reject != EOxiCoverReject::None || (bRequirePathChecked && Score.bPathChecked == false))
+			{
+				continue;
+			}
+
+			if (BestIndex == INDEX_NONE || Score.Score > Scores[BestIndex].Score)
+			{
+				BestIndex = Index;
+			}
+		}
+		return BestIndex;
+	}
+
+	// Returns the share of points along PathPoints that the threat can't see at a standing chest height (0 to 1).
+	// Samples every PathSampleSpacing from PathStartSkip to the path's end. A path with no samples counts as hidden.
+	float GetPathHiddenShare(const FCoverSearchContext& Context, const TArray<FNavPathPoint>& PathPoints)
+	{
+		const AActor& Threat = *Context.Query.Threat;
+		const AActor& Querier = *Context.Query.Querier;
+		const FVector ChestOffset(0.0f, 0.0f, StandChestHeight);
+		int32 NumSamples = 0;
+		int32 NumHidden = 0;
+		float DistanceToNextSample = PathStartSkip;
+		for (int32 Index = 1; Index < PathPoints.Num(); Index++)
+		{
+			const FVector Start = PathPoints[Index - 1].Location;
+			const FVector End = PathPoints[Index].Location;
+			const float SegmentLength = FVector::Dist(Start, End);
+			float DistanceAlongSegment = DistanceToNextSample;
+			for (; DistanceAlongSegment < SegmentLength; DistanceAlongSegment += PathSampleSpacing)
+			{
+				const FVector Sample = FMath::Lerp(Start, End, DistanceAlongSegment / SegmentLength) + ChestOffset;
+				NumSamples++;
+				if (OxiAITrace::IsTraceClear(Context.World, Context.ThreatEyes, Sample, Threat, Querier) == false)
+				{
+					NumHidden++;
+				}
+			}
+			DistanceToNextSample = DistanceAlongSegment - SegmentLength;
+		}
+		return (NumSamples > 0) ? static_cast<float>(NumHidden) / NumSamples : 1.0f;
+	}
+
+	// Finds the navigation path to Score's spot and re-scores it with the path's length and hidden share.
+	// Rejects the spot as Unreachable when no full path exists.
+	void CheckPath(const FCoverSearchContext& Context, UNavigationSystemV1& NavSys, const ANavigationData& NavData, FOxiCoverSpotScore& Score)
+	{
+		const FPathFindingQuery PathQuery(Context.Query.Querier.Get(), NavData, Context.QuerierLocation, Score.Spot->GetComponentLocation());
+		const FPathFindingResult Result = NavSys.FindPathSync(PathQuery);
+		if (Result.IsSuccessful() == false || Result.IsPartial())
+		{
+			Score.Reject = EOxiCoverReject::Unreachable;
+			Score.Score = 0.0f;
+			return;
+		}
+
+		const FOxiCoverSettings& Settings = Context.Query.Settings;
+		Score.bPathChecked = true;
+		Score.PathLength = Result.Path->GetLength();
+		Score.Distance = 1.0f - FMath::Clamp(Score.PathLength / FMath::Max(Settings.SearchDistance, 1.0f), 0.0f, 1.0f);
+		Score.Path = GetPathHiddenShare(Context, Result.Path->GetPathPoints());
+		Score.bPathExposed = Score.Path < 1.0f;
+		Score.Score = GetWeightedScore(Settings, Score);
+	}
+
+	// Checks paths for the best spots until the best spot has a checked path or MaxPathQueries run out.
+	// Checking only lowers a score, so a best spot with a checked path beats every unchecked spot.
+	// Returns the index of the best spot with a checked path, or INDEX_NONE.
+	int32 CheckBestPaths(const FCoverSearchContext& Context, UNavigationSystemV1& NavSys, const ANavigationData& NavData,
+		TArray<FOxiCoverSpotScore>& Scores)
+	{
+		for (int32 NumQueries = 0; NumQueries < MaxPathQueries; NumQueries++)
+		{
+			const int32 BestIndex = FindBestScore(Scores, false);
+			if (BestIndex == INDEX_NONE || Scores[BestIndex].bPathChecked)
+			{
+				return BestIndex;
+			}
+
+			CheckPath(Context, NavSys, NavData, Scores[BestIndex]);
+		}
+		return FindBestScore(Scores, true);
+	}
+}
+
+/**
+ *
+ */
+int32 UOxiAIManager::FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCoverSpotScore>& OutScores) const
+{
+	OutScores.Reset();
+
+	UWorld* const World = GetWorld();
+	UNavigationSystemV1* const NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+	if (Query.Querier == nullptr || Query.Threat == nullptr || NavSys == nullptr)
+	{
+		return INDEX_NONE;
+	}
+
+	const ANavigationData* const NavData = NavSys->GetNavDataForProps(Query.Querier->GetNavAgentPropertiesRef(), Query.Querier->GetActorLocation());
+	if (NavData == nullptr)
+	{
+		return INDEX_NONE;
+	}
+
+	FVector ThreatEyes;
+	FRotator ThreatView;
+	Query.Threat->GetActorEyesViewPoint(ThreatEyes, ThreatView);
+
+	FCoverSearchContext Context{ Query, *World, Query.Querier->GetActorLocation(), Query.Threat->GetActorLocation(), ThreatEyes,
+		Query.Querier->GetCurrentCoverSpot() };
+	for (const AOxiCover* const Cover : CoverList)
+	{
+		for (const UOxiCoverSpotComponent* const Spot : Cover->GetCoverSpots())
+		{
+			const AOxiCharacter* const Occupant = Spot->GetOccupant();
+			if (Occupant != nullptr && Occupant != Query.Querier.Get())
+			{
+				Context.HeldSpotLocations.Add(Spot->GetComponentLocation());
+			}
+		}
+	}
+
+	for (AOxiCover* const Cover : CoverList)
+	{
+		for (UOxiCoverSpotComponent* const Spot : Cover->GetCoverSpots())
+		{
+			FOxiCoverSpotScore& Score = OutScores.AddDefaulted_GetRef();
+			Score.Spot = Spot;
+			Score.Cover = Cover;
+			Score.Reject = GetCoverSpotReject(Context, *Cover, *Spot);
+			if (Score.Reject == EOxiCoverReject::None)
+			{
+				ScoreCoverSpot(Context, Score);
+			}
+		}
+	}
+
+	return CheckBestPaths(Context, *NavSys, *NavData, OutScores);
+}
+
+namespace
+{
+	// Prints every spot's result from a cover search for each AI character against player 0.
+	void PrintCoverSearches(const TArray<FString>& Args, UWorld* const World, FOutputDevice& Ar)
+	{
+		APawn* const Threat = UGameplayStatics::GetPlayerPawn(World, 0);
+		if (Threat == nullptr)
+		{
+			Ar.Log(TEXT("No player pawn to search against."));
+			return;
+		}
+
+		const UEnum* const RejectEnum = StaticEnum<EOxiCoverReject>();
+		for (TActorIterator<AOxiAICharacter> It(World); It; ++It)
+		{
+			FOxiCoverQuery Query;
+			Query.Querier = *It;
+			Query.Threat = Threat;
+			if (const UOxiEnemyProfile* const Profile = It->GetProfile())
+			{
+				Query.Settings = Profile->CoverSettings;
+			}
+
+			TArray<FOxiCoverSpotScore> Scores;
+			const int32 BestIndex = GetOxiAIManager(World)->FindCoverSpot(Query, Scores);
+			const FString BestName = Scores.IsValidIndex(BestIndex)
+				? FString::Printf(TEXT("%s.%s"), *GetNameSafe(Scores[BestIndex].Cover), *GetNameSafe(Scores[BestIndex].Spot))
+				: FString(TEXT("none"));
+			Ar.Logf(TEXT("Cover search for %s: best %s"), *It->GetName(), *BestName);
+
+			for (const FOxiCoverSpotScore& Score : Scores)
+			{
+				Ar.Logf(TEXT("  %s.%s %s score %.2f dist %.2f range %.2f path %.2f spacing %.2f area %.2f stick %.2f peek %.2f length %.0f%s%s"),
+					*GetNameSafe(Score.Cover), *GetNameSafe(Score.Spot), *RejectEnum->GetNameStringByValue(static_cast<int64>(Score.Reject)),
+					Score.Score, Score.Distance, Score.Range, Score.Path, Score.Spacing, Score.Area, Score.Stickiness, Score.Peek, Score.PathLength,
+					Score.bPathChecked ? TEXT(" checked") : TEXT(""), Score.bPathExposed ? TEXT(" exposed") : TEXT(""));
+			}
+		}
+	}
+
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice CoverSearchCommand(
+		TEXT("oxi.coversearch"),
+		TEXT("Prints a cover search for each AI character against player 0."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&PrintCoverSearches),
+		ECVF_Cheat);
 }
 
 /**

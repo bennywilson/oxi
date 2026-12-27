@@ -9,6 +9,8 @@
 #include "OxiAIManager.generated.h"
 
 class UOxiEnemyProfile;
+struct FOxiCoverQuery;
+struct FOxiCoverSpotScore;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogOxiAI, Warning, All);
 
@@ -100,6 +102,13 @@ public:
 
 	UFUNCTION(BlueprintCallable)
 	void FindCoverWithinRadius(TArray<AOxiCover*>& cover, const FVector& searchCenter, const float radius);
+
+	/**
+	 * Rates every registered cover spot for Query and fills OutScores with one result per spot.
+	 * Returns the index in OutScores of the best spot with a checked navigation path.
+	 * Returns INDEX_NONE without a querier, threat or navigation data, or when no spot passes every gate.
+	 */
+	int32 FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCoverSpotScore>& OutScores) const;
 
 	TArray<AOxiCover*>& GetCoverList() { return CoverList; }
 

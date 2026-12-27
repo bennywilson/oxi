@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AI/OxiCoverQuery.h"
 #include "Engine/DataAsset.h"
 #include "StateTreeReference.h"
 #include "OxiEnemyProfile.generated.h"
@@ -42,4 +43,12 @@ public:
 	/** Time after taking damage during which the enemy counts as just hit (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Threat", meta = (ClampMin = "0.0"))
 	float ThreatJustHitTime = 0.5f;
+
+	/** Distance from the threat's dash end within which the enemy gets AI.Threat.DashLanding (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Threat", meta = (ClampMin = "0.0"))
+	float ThreatDashLandingDistance = 600.0f;
+
+	/** Distances and weights for this enemy's cover searches. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover")
+	FOxiCoverSettings CoverSettings;
 };

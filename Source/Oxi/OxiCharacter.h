@@ -93,14 +93,19 @@ public:
 
 	TArray<FOxiVOData>& GetVOData() { return VOData; }
 
+	/** Releases the current cover, then takes Cover's free spot facing threatLocation most directly. Returns false when Cover has no free spot. */
 	UFUNCTION(BlueprintCallable)
 	bool AcquireCover(AOxiCover* const Cover, FVector threatLocation);
 
+	/** Frees the current cover and spot. Does nothing without cover. */
 	UFUNCTION(BlueprintCallable)
 	void ReleaseCover();
 
 	UFUNCTION(BlueprintCallable)
 	AOxiCover* GetCurrentCover() const { return CurrentCover; }
+
+	/** Returns the cover spot this character holds, or null without cover. */
+	const UOxiCoverSpotComponent* GetCurrentCoverSpot() const { return CurrentCoverSpot; }
 
 	const TMap<FName, float>& GetHitBoneToDamageMultiplier() const { return HitBoneToDamageMultiplier; }
 

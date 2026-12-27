@@ -25,6 +25,7 @@ public class Oxi : ModuleRules
 				"UMG",
 				"GameplayStateTreeModule",
 				"GameplayTags",
+				"NavigationSystem",
 				"StateTreeModule"
 			}
 		);

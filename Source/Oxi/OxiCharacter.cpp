@@ -187,17 +187,22 @@ void AOxiCharacter::DestroyCharacter()
  */
 bool AOxiCharacter::AcquireCover(AOxiCover* const cover, const FVector threatLocation)
 {
-	if (cover->AddUser(this))
+	ReleaseCover();
+
+	if (cover == nullptr)
 	{
-		CurrentCover = cover;
-
-		check(CurrentCover);
-
-		CurrentCoverSpot = cover->GetBestCoverSpot(threatLocation);
-		return true;
+		return false;
 	}
 
-	return false;
+	UOxiCoverSpotComponent* const Spot = cover->GetBestCoverSpot(threatLocation);
+	if (cover->AddUser(this, Spot) == false)
+	{
+		return false;
+	}
+
+	CurrentCover = cover;
+	CurrentCoverSpot = Spot;
+	return true;
 }
 
 /**
@@ -212,6 +217,7 @@ void AOxiCharacter::ReleaseCover()
 
 	CurrentCover->RemoveUser(this);
 	CurrentCover = nullptr;
+	CurrentCoverSpot = nullptr;
 }
 
 /**
