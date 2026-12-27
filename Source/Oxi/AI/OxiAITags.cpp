@@ -24,7 +24,7 @@ namespace OxiAITags
 			return;
 		}
 
-		UE_VLOG(&Owner, LogOxiAI, Log, TEXT("AI event %s"), *Tag.ToString());
+		UE_VLOG_UELOG(&Owner, LogOxiAI, Verbose, TEXT("%s AI event %s"), *Owner.GetName(), *Tag.ToString());
 		StateTree->SendStateTreeEvent(Tag);
 	}
 }

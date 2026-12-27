@@ -56,6 +56,10 @@ public:
 	/** Returns the first weapon attached to this enemy, or null without one. */
 	class AOxiWeapon* GetWeapon() const;
 
+	/** Returns true when this enemy's latest move reached its goal. False without an AI controller. */
+	UFUNCTION(BlueprintCallable, Category = "AI")
+	bool HasReachedDestination() const;
+
 	/** Sets this enemy's profile. Null clears it. */
 	void SetProfile(UOxiEnemyProfile* const NewProfile) { Profile = NewProfile; }
 

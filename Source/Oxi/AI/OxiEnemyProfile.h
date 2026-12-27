@@ -48,6 +48,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Threat", meta = (ClampMin = "0.0"))
 	float ThreatDashLandingDistance = 600.0f;
 
+	/** Shortest time between two reaction events, AI.Threat.Close or AI.Threat.DashLanding (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Threat", meta = (ClampMin = "0.0"))
+	float ReactionCooldown = 4.0f;
+
 	/** Shots in one burst. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "1"))
 	int32 BurstShots = 3;
@@ -79,6 +83,22 @@ public:
 	/** Time a reload takes (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float ReloadTime = 2.0f;
+
+	/** Largest threat distance at which he moves between cover facing the threat and strafing. 0 means he always runs (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.0"))
+	float StrafeMoveDistance = 800.0f;
+
+	/** Walk speed while strafing between cover (cm/s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "50.0"))
+	float StrafeMoveSpeed = 300.0f;
+
+	/** Fires at the threat while strafing between cover when he can see it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
+	bool bFireWhileStrafing = true;
+
+	/** Time between shots while strafing between cover (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.05"))
+	float StrafeShotInterval = 0.5f;
 
 	/** Base weight of firing at once when the threat comes close. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reactions", meta = (ClampMin = "0.0"))

@@ -10,6 +10,12 @@
 #include "OxiCover.h"
 #include "TimerManager.h"
 
+namespace
+{
+	// Distance from the held spot within which a soldier counts as at it (cm)
+	constexpr float ReachedDistance = 75.0f;
+}
+
 UOxiCoverComponent::UOxiCoverComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -84,6 +90,12 @@ void UOxiCoverComponent::RunCheck()
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bIsAtSpot = HeldSpot != nullptr && FVector::Dist2D(Enemy->GetActorLocation(), HeldSpot->GetComponentLocation()) <= ReachedDistance;
+	if (bIsAtSpot == false || CurrentScore.Spot != HeldSpot)
+	{
+		SpotReachedTime = Now;
+	}
+
 	const bool bThreatBecameExposed = Snapshot.bIsExposed && bWasThreatExposed == false;
 	bWasThreatExposed = Snapshot.bIsExposed;
 	if (LastSearchTime < 0.0 || Now - LastSearchTime >= SearchInterval || bThreatBecameExposed)
@@ -94,8 +106,10 @@ void UOxiCoverComponent::RunCheck()
 	}
 
 	const bool bHadBetterSpot = bHasBetterSpot;
+	const bool bHeldLongEnough = Now - SpotReachedTime >= Query.Settings.MinHoldTime;
+	const bool bIsClearlyBetter = bHeldLongEnough && BestScore.Score > CurrentScore.Score + Query.Settings.SwitchMargin;
 	bHasBetterSpot = BestScore.Spot != nullptr && BestScore.Spot != CurrentScore.Spot
-		&& (CurrentScore.Spot == nullptr || bIsCompromised || BestScore.Score > CurrentScore.Score + Query.Settings.SwitchMargin);
+		&& (CurrentScore.Spot == nullptr || bIsCompromised || bIsClearlyBetter);
 	if (bHasBetterSpot && bHadBetterSpot == false)
 	{
 		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Cover_BetterSpot);

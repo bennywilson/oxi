@@ -27,11 +27,25 @@ struct FOxiMoveToCoverTaskInstanceData
 
 	/** Time since the state entered (s). */
 	float ElapsedTime = 0.0f;
+
+	/** Strafes to the spot while facing the threat instead of running. */
+	bool bStrafe = false;
+
+	/** Fires at the threat while strafing. */
+	bool bFireWhileMoving = false;
+
+	/** Time since the state entered at which the next shot on the move fires (s). */
+	float NextShotTime = 0.0f;
+
+	/** His movement component's MaxWalkSpeed before strafing (cm/s). */
+	float SavedMaxWalkSpeed = 0.0f;
 };
 
 /**
  * Reserves a cover spot and walks the soldier to it. Takes the cover component's best spot, or with bFlee a fresh search for
- * the spot that hides him best. Succeeds on arrival in the hide pose. Fails without a spot, a reservation or a path.
+ * the spot that hides him best. A spot on his own cover within side step range he reaches by strafing while facing the threat.
+ * With the threat within the profile's StrafeMoveDistance he strafes facing the threat and fires as he goes.
+ * Succeeds on arrival in the hide pose. Fails without a spot, a reservation or a path.
  */
 USTRUCT(meta = (DisplayName = "Move To Cover", Category = "Oxi"))
 struct FOxiMoveToCoverTask : public FStateTreeAITaskBase
@@ -123,7 +137,7 @@ struct FOxiHideTaskInstanceData
 	TObjectPtr<AAIController> AIController = nullptr;
 };
 
-/** Holds the hide pose for his cover type, or the open idle pose without cover. Runs until the state exits. */
+/** Holds the hide pose for his cover type, or the open idle pose without cover, turned toward the threat. Runs until the state exits. */
 USTRUCT(meta = (DisplayName = "Hide", Category = "Oxi"))
 struct FOxiHideTask : public FStateTreeAITaskBase
 {
@@ -133,6 +147,7 @@ struct FOxiHideTask : public FStateTreeAITaskBase
 
 	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
 };
 
 USTRUCT()

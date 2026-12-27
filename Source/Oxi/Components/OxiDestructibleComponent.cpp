@@ -4,6 +4,30 @@
 #include "Components\LightComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Particles\ParticleSystemComponent.h"
+#include "OxiAIManager.h"
+#include "OxiCover.h"
+#include "OxiWeapon.h"
+
+namespace
+{
+	// Returns true when an enemy soldier fired the shot in DamageInfo, through the weapon or the causer.
+	bool IsEnemyShot(const FOxiDamageInfo& DamageInfo)
+	{
+		const AActor* const Sources[] = { DamageInfo.DamageWeapon, DamageInfo.DamageCauser };
+		for (const AActor* Source : Sources)
+		{
+			if (const AOxiWeapon* const Weapon = Cast<AOxiWeapon>(Source))
+			{
+				Source = (Weapon->GetAttachParentActor() != nullptr) ? Weapon->GetAttachParentActor() : Weapon->GetOwner();
+			}
+			if (Cast<AOxiAICharacter>(Source) != nullptr)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+}
 
 /**
  * 
@@ -95,6 +119,13 @@ void UOxiDestructibleComponent::TickComponent(float DeltaTime, enum ELevelTick T
  */
 float UOxiDestructibleComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
 {
+	// Enemy shots spare cover that an enemy holds.
+	const AOxiCover* const Cover = Cast<AOxiCover>(GetOwner());
+	if (Cover != nullptr && Cover->GetNumUsers() > 0 && IsEnemyShot(DamageInfo))
+	{
+		return 0.0f;
+	}
+
 	const float OldHealth = Health;
 	Health -= DamageInfo.DamageAmount;
 	

@@ -35,6 +35,10 @@ struct FOxiCoverSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
 	float SwitchMargin = 0.5f;
 
+	/** Time a soldier stays at a spot he reached before a merely better spot can draw him away (s). Compromised spots ignore it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
+	float MinHoldTime = 3.0f;
+
 	/** Weight of the term for a short path to the spot. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
 	float DistanceWeight = 1.0f;

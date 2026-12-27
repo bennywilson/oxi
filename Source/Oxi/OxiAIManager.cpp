@@ -11,6 +11,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "EngineUtils.h"
 #include "NavigationData.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "NavigationSystem.h"
 #include "OxiWeapon.h"
 #include "UObject/UnrealType.h"
@@ -478,6 +479,16 @@ AOxiAICharacter::AOxiAICharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	AIControllerClass = AOxiAIController::StaticClass();
+}
+
+/**
+ *
+ */
+bool AOxiAICharacter::HasReachedDestination() const
+{
+	const AAIController* const AIController = Cast<AAIController>(GetController());
+	const UPathFollowingComponent* const PathComponent = (AIController != nullptr) ? AIController->GetPathFollowingComponent() : nullptr;
+	return PathComponent != nullptr && PathComponent->DidMoveReachGoal();
 }
 
 /**

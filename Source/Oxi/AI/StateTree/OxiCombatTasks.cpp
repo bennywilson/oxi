@@ -5,6 +5,7 @@
 #include "AI/OxiEnemyProfile.h"
 #include "AI/OxiThreatComponent.h"
 #include "AIController.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "OxiAIManager.h"
 #include "OxiCover.h"
@@ -21,6 +22,24 @@ namespace
 
 	// Distance ahead of a cover spot that a soldier in it looks at (cm)
 	constexpr float SpotFacingDistance = 1000.0f;
+
+	// Largest turn from a spot's facing toward the threat while hiding or reloading (degrees)
+	constexpr float HideMaxTurn = 45.0f;
+
+	// Largest turn from a spot's facing toward the threat while leaning out (degrees)
+	constexpr float LeanMaxTurn = 30.0f;
+
+	// Largest distance to a spot on the same cover that he side steps to (cm)
+	constexpr float SideStepDistance = 350.0f;
+
+	// Walk speed during a side step (cm/s)
+	constexpr float SideStepSpeed = 250.0f;
+
+	// Score a flee spot loses when it lies straight away from a threat within the profile's StrafeMoveDistance
+	constexpr float StraightBackPenalty = 1.5f;
+
+	// Largest angle from straight away from the threat that counts as backing straight away (degrees)
+	constexpr float StraightBackAngle = 45.0f;
 
 	// Longest walk to a cover spot (s)
 	constexpr float MaxMoveToCoverTime = 8.0f;
@@ -63,14 +82,26 @@ namespace
 		}
 	}
 
-	// Turns the soldier toward the facing of his held spot. Does nothing without a spot.
-	void FaceCoverSpot(AAIController& AIController, const AOxiAICharacter& Soldier)
+	// Turns the soldier from his held spot's facing toward Threat by at most MaxTurn degrees. A threat more than 90 degrees off the
+	// spot's facing he faces fully. Without Threat he faces the spot's facing. Does nothing without a spot.
+	void FaceCoverSpot(AAIController& AIController, const AOxiAICharacter& Soldier, const AActor* const Threat, const float MaxTurn)
 	{
-		if (const UOxiCoverSpotComponent* const Spot = Soldier.GetCurrentCoverSpot())
+		const UOxiCoverSpotComponent* const Spot = Soldier.GetCurrentCoverSpot();
+		if (Spot == nullptr)
 		{
-			const FVector Facing = Spot->GetComponentRotation().Vector().GetSafeNormal2D();
-			AIController.SetFocalPoint(Spot->GetComponentLocation() + Facing * SpotFacingDistance, EAIFocusPriority::Gameplay);
+			return;
 		}
+
+		const float SpotYaw = Spot->GetComponentRotation().Yaw;
+		float Turn = 0.0f;
+		if (Threat != nullptr)
+		{
+			const float ThreatYaw = (Threat->GetActorLocation() - Soldier.GetActorLocation()).Rotation().Yaw;
+			const float Delta = FMath::FindDeltaAngleDegrees(SpotYaw, ThreatYaw);
+			Turn = (FMath::Abs(Delta) > 90.0f) ? Delta : FMath::Clamp(Delta, -MaxTurn, MaxTurn);
+		}
+		const FVector Facing = FRotator(0.0f, SpotYaw + Turn, 0.0f).Vector();
+		AIController.SetFocalPoint(Soldier.GetActorLocation() + Facing * SpotFacingDistance, EAIFocusPriority::Gameplay);
 	}
 
 	// Returns the soldier AIController possesses, or null.
@@ -85,6 +116,36 @@ namespace
 	{
 		return (AIController != nullptr) ? AIController->FindComponentByClass<T>() : nullptr;
 	}
+
+	// Returns the threat from AIController's threat component, or null.
+	const APawn* GetThreat(const AAIController* const AIController)
+	{
+		const UOxiThreatComponent* const ThreatComp = GetControllerComponent<UOxiThreatComponent>(AIController);
+		return (ThreatComp != nullptr) ? ThreatComp->GetSnapshot().Threat.Get() : nullptr;
+	}
+
+	// Ends a strafe. Restores the walk speed and the forward run blend.
+	void EndStrafe(FOxiMoveToCoverTaskInstanceData& Data, AOxiAICharacter& Soldier)
+	{
+		if (Data.bStrafe)
+		{
+			Soldier.GetCharacterMovement()->MaxWalkSpeed = Data.SavedMaxWalkSpeed;
+			Data.bStrafe = false;
+		}
+		Soldier.SetSoldierRunBlend(0.0f);
+	}
+
+	// Fires one shot from Weapon at where Threat was the profile's aim lag ago. Spread grows with Threat's sideways speed.
+	void FireAtThreat(AOxiWeapon& Weapon, const UOxiThreatComponent& ThreatComp, const UOxiEnemyProfile& Profile, const APawn& Threat)
+	{
+		const FVector Muzzle = Weapon.GetMuzzleLocation();
+		const FVector Target = ThreatComp.GetThreatLocationAgo(Profile.AimLag);
+		const FVector ToThreat = (Threat.GetActorLocation() - Muzzle).GetSafeNormal();
+		const FVector ThreatVelocity = Threat.GetVelocity();
+		const float StrafeSpeed = (ThreatVelocity - ToThreat * (ThreatVelocity | ToThreat)).Size();
+		const float Spread = Profile.AimSpread + Profile.StrafeSpread * FMath::Clamp(StrafeSpeed / Profile.StrafeSpreadSpeed, 0.0f, 1.0f);
+		Weapon.StartFireWeapon(nullptr, false, Target - Muzzle, Spread, nullptr, 0);
+	}
 }
 
 EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
@@ -92,6 +153,9 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 	FInstanceDataType& Data = Context.GetInstanceData(*this);
 	Data.ElapsedTime = 0.0f;
 	Data.TargetSpot = nullptr;
+	Data.bStrafe = false;
+	Data.bFireWhileMoving = false;
+	Data.NextShotTime = 0.0f;
 
 	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
 	const UOxiCoverComponent* const CoverComp = GetControllerComponent<UOxiCoverComponent>(Data.AIController);
@@ -103,18 +167,46 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 	}
 
 	FOxiCoverSpotScore Best = CoverComp->GetBestScore();
-	if (Data.bFlee && ThreatComp->GetSnapshot().Threat != nullptr)
+	if (ThreatComp->GetSnapshot().Threat != nullptr)
 	{
 		FOxiCoverQuery Query;
 		Query.Querier = Soldier;
 		Query.Threat = ThreatComp->GetSnapshot().Threat;
 		Query.Settings = Soldier->GetProfile()->CoverSettings;
-		Query.Settings.RangeWeight = 0.0f;
-		Query.Settings.PeekWeight = 0.0f;
-		Query.Settings.StickinessWeight = 0.0f;
+		if (Data.bFlee)
+		{
+			Query.Settings.RangeWeight = 0.0f;
+			Query.Settings.PeekWeight = 0.0f;
+			Query.Settings.StickinessWeight = 0.0f;
+		}
 		TArray<FOxiCoverSpotScore> Scores;
 		const int32 BestIndex = AIManager->FindCoverSpot(Query, Scores);
 		Best = Scores.IsValidIndex(BestIndex) ? Scores[BestIndex] : FOxiCoverSpotScore();
+
+		// Within retreat range spots straight away from the threat lose up to StraightBackPenalty.
+		const FVector SoldierLocation = Soldier->GetActorLocation();
+		const FVector AwayFromThreat = (SoldierLocation - Query.Threat->GetActorLocation()).GetSafeNormal2D();
+		const float StrafeMoveDistance = Soldier->GetProfile()->StrafeMoveDistance;
+		if (Data.bFlee && FVector::Dist2D(SoldierLocation, Query.Threat->GetActorLocation()) <= StrafeMoveDistance)
+		{
+			const float StraightBackCos = FMath::Cos(FMath::DegreesToRadians(StraightBackAngle));
+			float BestAdjusted = -UE_BIG_NUMBER;
+			for (const FOxiCoverSpotScore& Score : Scores)
+			{
+				if (Score.Reject != EOxiCoverReject::None || Score.Spot == nullptr)
+				{
+					continue;
+				}
+				const float AwayDot = (Score.Spot->GetComponentLocation() - SoldierLocation).GetSafeNormal2D() | AwayFromThreat;
+				const float BackShare = FMath::Clamp((AwayDot - StraightBackCos) / (1.0f - StraightBackCos), 0.0f, 1.0f);
+				const float Adjusted = Score.Score - StraightBackPenalty * BackShare;
+				if (Adjusted > BestAdjusted)
+				{
+					BestAdjusted = Adjusted;
+					Best = Score;
+				}
+			}
+		}
 	}
 
 	if (Best.Spot == nullptr || Best.Cover == nullptr)
@@ -122,21 +214,36 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 		return EStateTreeRunStatus::Failed;
 	}
 
+	const bool bSameCover = Best.Cover == Soldier->GetCurrentCover();
 	if (Best.Spot != Soldier->GetCurrentCoverSpot() && Soldier->AcquireCoverSpot(Best.Cover, Best.Spot) == false)
 	{
 		return EStateTreeRunStatus::Failed;
 	}
 
 	Data.TargetSpot = Best.Spot;
+	APawn* const Threat = ThreatComp->GetSnapshot().Threat.Get();
 	const FVector SpotLocation = Best.Spot->GetComponentLocation();
-	if (FVector::Dist2D(Soldier->GetActorLocation(), SpotLocation) <= SpotArrivalDistance)
+	const float SpotDistance = FVector::Dist2D(Soldier->GetActorLocation(), SpotLocation);
+	if (SpotDistance <= SpotArrivalDistance)
 	{
-		FaceCoverSpot(*Data.AIController, *Soldier);
+		FaceCoverSpot(*Data.AIController, *Soldier, Threat, HideMaxTurn);
 		Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Hide, false));
 		return EStateTreeRunStatus::Succeeded;
 	}
 
-	Data.AIController->ClearFocus(EAIFocusPriority::Gameplay);
+	const UOxiEnemyProfile& Profile = *Soldier->GetProfile();
+	const bool bSideStep = bSameCover && Threat != nullptr && SpotDistance <= SideStepDistance;
+	const bool bStrafeMove = Threat != nullptr
+		&& FVector::Dist2D(Soldier->GetActorLocation(), Threat->GetActorLocation()) <= Profile.StrafeMoveDistance;
+	if (bSideStep || bStrafeMove)
+	{
+		Data.AIController->SetFocus(Threat, EAIFocusPriority::Gameplay);
+	}
+	else
+	{
+		Data.AIController->ClearFocus(EAIFocusPriority::Gameplay);
+	}
+
 	const EPathFollowingRequestResult::Type Result = Data.AIController->MoveToLocation(SpotLocation, SpotArrivalDistance * 0.5f, false);
 	if (Result == EPathFollowingRequestResult::Failed)
 	{
@@ -144,6 +251,14 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 		return EStateTreeRunStatus::Failed;
 	}
 
+	if (bSideStep || bStrafeMove)
+	{
+		Data.bStrafe = true;
+		Data.bFireWhileMoving = bStrafeMove && bSideStep == false && Profile.bFireWhileStrafing;
+		Data.SavedMaxWalkSpeed = Soldier->GetCharacterMovement()->MaxWalkSpeed;
+		Soldier->GetCharacterMovement()->MaxWalkSpeed = bSideStep ? SideStepSpeed : Profile.StrafeMoveSpeed;
+	}
+	Soldier->SetSoldierRunBlend(0.0f);
 	Soldier->SetSoldierAnimState(EOxiSoldierAnimState::RunStraight);
 	return EStateTreeRunStatus::Running;
 }
@@ -160,12 +275,35 @@ EStateTreeRunStatus FOxiMoveToCoverTask::Tick(FStateTreeExecutionContext& Contex
 		return EStateTreeRunStatus::Failed;
 	}
 
+	if (Data.bStrafe)
+	{
+		const FVector Velocity = Soldier->GetVelocity();
+		const float Speed = Velocity.Size2D();
+		const float Sideways = (Speed > UE_KINDA_SMALL_NUMBER) ? (Velocity | Soldier->GetActorRightVector()) / Speed : 0.0f;
+		Soldier->SetSoldierRunBlend(Sideways);
+	}
+
+	if (Data.bFireWhileMoving && Data.ElapsedTime >= Data.NextShotTime)
+	{
+		Data.NextShotTime = Data.ElapsedTime + ((Soldier->GetProfile() != nullptr) ? Soldier->GetProfile()->StrafeShotInterval : 0.5f);
+		const UOxiThreatComponent* const ThreatComp = GetControllerComponent<UOxiThreatComponent>(Data.AIController);
+		AOxiWeapon* const Weapon = Soldier->GetWeapon();
+		const APawn* const Threat = GetThreat(Data.AIController);
+		const bool bCanFire = ThreatComp != nullptr && ThreatComp->GetSnapshot().bHasLineOfSight && Weapon != nullptr
+			&& Weapon->GetCurrentAmmoCount() > 0 && Soldier->GetProfile() != nullptr && Threat != nullptr;
+		if (bCanFire)
+		{
+			FireAtThreat(*Weapon, *ThreatComp, *Soldier->GetProfile(), *Threat);
+		}
+	}
+
 	const float SpotDistance = FVector::Dist2D(Soldier->GetActorLocation(), Spot->GetComponentLocation());
 	const bool bPathEnded = Data.AIController->GetMoveStatus() == EPathFollowingStatus::Idle;
 	if (SpotDistance <= SpotArrivalDistance || (bPathEnded && SpotDistance <= SpotNearDistance))
 	{
 		Data.AIController->StopMovement();
-		FaceCoverSpot(*Data.AIController, *Soldier);
+		EndStrafe(Data, *Soldier);
+		FaceCoverSpot(*Data.AIController, *Soldier, GetThreat(Data.AIController), HideMaxTurn);
 		Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Hide, false));
 		return EStateTreeRunStatus::Succeeded;
 	}
@@ -179,10 +317,14 @@ EStateTreeRunStatus FOxiMoveToCoverTask::Tick(FStateTreeExecutionContext& Contex
 
 void FOxiMoveToCoverTask::ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
 {
-	const FInstanceDataType& Data = Context.GetInstanceData(*this);
+	FInstanceDataType& Data = Context.GetInstanceData(*this);
 	if (Data.AIController != nullptr && Data.AIController->GetMoveStatus() != EPathFollowingStatus::Idle)
 	{
 		Data.AIController->StopMovement();
+	}
+	if (AOxiAICharacter* const Soldier = GetSoldier(Data.AIController))
+	{
+		EndStrafe(Data, *Soldier);
 	}
 }
 
@@ -210,7 +352,9 @@ EStateTreeRunStatus FOxiFireBurstTask::EnterState(FStateTreeExecutionContext& Co
 
 	if (Spot != nullptr)
 	{
-		FaceCoverSpot(*Data.AIController, *Soldier);
+		const AOxiCover* const Cover = Soldier->GetCurrentCover();
+		const bool bCrouch = Cover != nullptr && Cover->IsCrouchCover();
+		FaceCoverSpot(*Data.AIController, *Soldier, Snapshot.Threat, bCrouch ? 180.0f : LeanMaxTurn);
 	}
 	else
 	{
@@ -240,13 +384,7 @@ EStateTreeRunStatus FOxiFireBurstTask::Tick(FStateTreeExecutionContext& Context,
 		return EStateTreeRunStatus::Succeeded;
 	}
 
-	const FVector Muzzle = Weapon->GetMuzzleLocation();
-	const FVector Target = ThreatComp->GetThreatLocationAgo(Profile->AimLag);
-	const FVector ToThreat = (Threat->GetActorLocation() - Muzzle).GetSafeNormal();
-	const FVector ThreatVelocity = Threat->GetVelocity();
-	const float StrafeSpeed = (ThreatVelocity - ToThreat * (ThreatVelocity | ToThreat)).Size();
-	const float Spread = Profile->AimSpread + Profile->StrafeSpread * FMath::Clamp(StrafeSpeed / Profile->StrafeSpreadSpeed, 0.0f, 1.0f);
-	Weapon->StartFireWeapon(nullptr, false, Target - Muzzle, Spread, nullptr, 0);
+	FireAtThreat(*Weapon, *ThreatComp, *Profile, *Threat);
 
 	Data.ShotsFired++;
 	Data.NextShotTime += Profile->ShotInterval;
@@ -274,7 +412,7 @@ EStateTreeRunStatus FOxiReloadTask::EnterState(FStateTreeExecutionContext& Conte
 		return EStateTreeRunStatus::Succeeded;
 	}
 
-	FaceCoverSpot(*Data.AIController, *Soldier);
+	FaceCoverSpot(*Data.AIController, *Soldier, GetThreat(Data.AIController), HideMaxTurn);
 	Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Reload, false));
 	return EStateTreeRunStatus::Running;
 }
@@ -293,6 +431,7 @@ EStateTreeRunStatus FOxiReloadTask::Tick(FStateTreeExecutionContext& Context, co
 
 	if (Data.ElapsedTime < Soldier->GetProfile()->ReloadTime)
 	{
+		FaceCoverSpot(*Data.AIController, *Soldier, GetThreat(Data.AIController), HideMaxTurn);
 		return EStateTreeRunStatus::Running;
 	}
 
@@ -305,8 +444,18 @@ EStateTreeRunStatus FOxiHideTask::EnterState(FStateTreeExecutionContext& Context
 	const FInstanceDataType& Data = Context.GetInstanceData(*this);
 	if (AOxiAICharacter* const Soldier = GetSoldier(Data.AIController))
 	{
-		FaceCoverSpot(*Data.AIController, *Soldier);
+		FaceCoverSpot(*Data.AIController, *Soldier, GetThreat(Data.AIController), HideMaxTurn);
 		Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Hide, false));
+	}
+	return EStateTreeRunStatus::Running;
+}
+
+EStateTreeRunStatus FOxiHideTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
+{
+	const FInstanceDataType& Data = Context.GetInstanceData(*this);
+	if (const AOxiAICharacter* const Soldier = GetSoldier(Data.AIController))
+	{
+		FaceCoverSpot(*Data.AIController, *Soldier, GetThreat(Data.AIController), HideMaxTurn);
 	}
 	return EStateTreeRunStatus::Running;
 }

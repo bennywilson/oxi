@@ -87,5 +87,8 @@ private:
 	/** Threat snapshot's bIsExposed at the previous check. */
 	bool bWasThreatExposed = false;
 
+	/** World time at which the soldier last reached or changed his held spot (s). */
+	double SpotReachedTime = 0.0;
+
 	FTimerHandle CheckTimerHandle;
 };

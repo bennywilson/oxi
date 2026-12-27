@@ -165,6 +165,12 @@ private:
 	/** World time the threat's latest dash started (s). Negative before its first dash. */
 	double LastThreatDashTime = -1.0;
 
+	/** World time of the latest reaction event (s). Negative before the first. */
+	double LastReactionTime = -1.0;
+
+	/** Sends Tag unless a reaction event went out within the profile's ReactionCooldown. */
+	void SendReactionEvent(const FGameplayTag& Tag);
+
 	/** Where the threat's latest dash ends, ignoring collision (world space). */
 	FVector LastThreatDashEndLocation = FVector::ZeroVector;
 

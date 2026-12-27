@@ -90,8 +90,20 @@ void UOxiThreatComponent::OnThreatDashStarted(UOxiDashAbility* Dash, FVector Sta
 	if (IsValid(Enemy) && Profile != nullptr
 		&& FVector::Dist(Enemy->GetActorLocation(), TargetEndLocation) <= Profile->ThreatDashLandingDistance)
 	{
-		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_DashLanding);
+		SendReactionEvent(OxiAITags::Threat_DashLanding);
 	}
+}
+
+void UOxiThreatComponent::SendReactionEvent(const FGameplayTag& Tag)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Profile == nullptr || (LastReactionTime >= 0.0 && Now - LastReactionTime < Profile->ReactionCooldown))
+	{
+		return;
+	}
+
+	LastReactionTime = Now;
+	OxiAITags::SendEvent(*GetOwner(), Tag);
 }
 
 void UOxiThreatComponent::BindThreatDash(UOxiDashAbility* const NewThreatDash)
@@ -220,7 +232,7 @@ void UOxiThreatComponent::RunChecks()
 
 	if (Snapshot.bIsClose && bWasClose == false)
 	{
-		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_Close);
+		SendReactionEvent(OxiAITags::Threat_Close);
 	}
 	if (Snapshot.bIsExposed && bWasExposed == false)
 	{
