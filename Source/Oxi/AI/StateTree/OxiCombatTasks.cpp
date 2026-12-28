@@ -26,13 +26,13 @@ namespace
 	// Share of an arrival distance that a move's acceptance radius uses (0..1)
 	constexpr float AcceptanceRadiusShare = 0.5f;
 
-	// Moves don't end early when his capsule overlaps the goal
+	// Moves don't end early when the soldier's capsule overlaps the goal
 	constexpr bool bMoveStopsOnOverlap = false;
 
 	// Distance ahead of a cover spot that a soldier in it looks at (cm)
 	constexpr float SpotFacingDistance = 1000.0f;
 
-	// Angle off a cover spot's facing beyond which he turns fully toward the threat (degrees)
+	// Angle off a cover spot's facing beyond which the soldier turns fully toward the threat (degrees)
 	constexpr float FullTurnAngle = 90.0f;
 
 	// Largest turn from a spot's facing toward the threat while hiding or reloading (degrees)
@@ -44,7 +44,7 @@ namespace
 	// Largest turn from a spot's facing toward the threat while firing over crouch cover (degrees)
 	constexpr float CrouchFireMaxTurn = 180.0f;
 
-	// Largest distance to a spot on the same cover that he side steps to (cm)
+	// Largest distance to a spot on the same cover reached by a side step (cm)
 	constexpr float SideStepDistance = 350.0f;
 
 	// Walk speed during a side step (cm/s)
@@ -56,7 +56,7 @@ namespace
 	// Closest a dash leg lands to the threat, except a rush's last leg (cm)
 	constexpr float DashMinThreatDistance = 200.0f;
 
-	// Share of a cover path hidden from the threat below which he dashes it (0..1)
+	// Share of a cover path hidden from the threat below which the soldier dashes it (0..1)
 	constexpr float HopPathHiddenShare = 0.75f;
 
 	// Largest turn from the planned direction for a hop leg (degrees)
@@ -87,7 +87,7 @@ namespace
 	// Largest offset between an open strafe point and the navmesh point under it (cm)
 	const FVector StrafeProjectExtent(100.0f, 100.0f, 200.0f);
 
-	// Longest he walks to one open strafe point before picking the next (s)
+	// Longest walk to one open strafe point before picking the next (s)
 	constexpr float StrafePointTime = 1.0f;
 
 	// Chance that the next open strafe point switches sides (0..1)
@@ -146,8 +146,8 @@ namespace
 		}
 	}
 
-	// Turns the soldier from his held spot's facing toward Threat by at most MaxTurn degrees. A threat more than FullTurnAngle off
-	// the spot's facing he faces fully. Without Threat he faces the spot's facing. Does nothing without a spot.
+	// Turns the soldier from the held spot's facing toward Threat by at most MaxTurn degrees. A threat more than FullTurnAngle off
+	// the spot's facing gets a full turn. Without Threat the soldier faces the spot's facing. Does nothing without a spot.
 	// AIController and Soldier must not be null.
 	void FaceCoverSpot(AAIController* AIController, const AOxiAICharacter* Soldier, const AActor* Threat, const float MaxTurn)
 	{
@@ -189,7 +189,7 @@ namespace
 		return (ThreatComp != nullptr) ? ThreatComp->GetSnapshot().Threat.Get() : nullptr;
 	}
 
-	// Sets Soldier's run blend from his sideways share of velocity. Strafing right blends to 1. Soldier must not be null.
+	// Sets Soldier's run blend from the sideways share of Soldier's velocity. Strafing right blends to 1. Soldier must not be null.
 	void UpdateRunBlend(AOxiAICharacter* Soldier)
 	{
 		const FVector Velocity = Soldier->GetVelocity();
@@ -223,7 +223,7 @@ namespace
 		return AIManager != nullptr && AIManager->TryStartDashChain(Soldier);
 	}
 
-	// Returns the soldier's dash when his profile allows dashing and a charge is ready, or null. Soldier must not be null.
+	// Returns the soldier's dash when the profile allows dashing and a charge is ready, or null. Soldier must not be null.
 	UOxiDashAbility* GetReadyDash(const AOxiAICharacter* Soldier)
 	{
 		const UOxiEnemyProfile* const Profile = Soldier->GetProfile();
@@ -233,7 +233,7 @@ namespace
 		return bReady ? Dash : nullptr;
 	}
 
-	// Plans a leg for Query no longer than the dash distance, then dashes it. Returns true when he dashed.
+	// Plans a leg for Query no longer than the dash distance, then dashes it. Returns true after a dash.
 	// Soldier and Dash must not be null.
 	bool DashLeg(AOxiAICharacter* Soldier, UOxiDashAbility* Dash, FOxiDashLegQuery Query)
 	{

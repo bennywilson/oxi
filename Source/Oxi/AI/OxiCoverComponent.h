@@ -40,7 +40,7 @@ public:
 
 	/**
 	 * Returns true when the best spot differs from the held spot and the enemy holds none, the held spot fails a gate, or the best
-	 * spot beats it by the switch margin after he stayed at it for the settings' MinHoldTime.
+	 * spot beats it by the switch margin once the enemy has stayed at the held spot for the settings' MinHoldTime.
 	 */
 	bool HasBetterSpot() const { return bHasBetterSpot; }
 
@@ -93,7 +93,7 @@ private:
 	/** Threat snapshot's bIsExposed at the previous check. */
 	bool bWasThreatExposed = false;
 
-	/** World time at which the soldier last reached or changed his held spot (s). */
+	/** World time at which the soldier last reached or changed the held spot (s). */
 	double SpotReachedTime = 0.0;
 
 	FTimerHandle CheckTimerHandle;

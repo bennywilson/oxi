@@ -35,7 +35,7 @@ struct FOxiCoverSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
 	float SwitchMargin = 0.5f;
 
-	/** Time a soldier stays at a spot he reached before a merely better spot can draw him away (s). Compromised spots ignore it. */
+	/** Time a soldier stays at a reached spot before a merely better spot can draw the soldier away (s). Compromised spots ignore it. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
 	float MinHoldTime = 3.0f;
 

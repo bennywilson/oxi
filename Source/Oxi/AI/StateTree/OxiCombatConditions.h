@@ -13,15 +13,15 @@ class AAIController;
 UENUM()
 enum class EOxiSoldierCheck : uint8
 {
-	/** He holds a cover spot that passes every cover gate. */
+	/** The soldier holds a cover spot that passes every cover gate. */
 	HoldsSafeSpot,
-	/** His cover component found a better spot. See UOxiCoverComponent::HasBetterSpot. */
+	/** The soldier's cover component found a better spot. See UOxiCoverComponent::HasBetterSpot. */
 	HasBetterSpot,
-	/** His weapon needs a reload. */
+	/** The soldier's weapon needs a reload. */
 	NeedsReload,
-	/** The threat is within his push distance and reloading, without a dash charge, hurt or not aiming at him, and he may push. */
+	/** The threat is within push distance and reloading, without a dash charge, hurt or not aiming at the soldier, and a push is allowed. */
 	HasPushOpening,
-	/** He noticed the threat, took a hit, or a squadmate's alert reached him. */
+	/** The soldier noticed the threat, took a hit, or a squadmate's alert arrived. */
 	IsAlerted,
 };
 
@@ -35,7 +35,7 @@ struct FOxiSoldierConditionInstanceData
 	TObjectPtr<AAIController> AIController = nullptr;
 };
 
-/** Tests one fact about the soldier, his cover or his threat. */
+/** Tests one fact about the soldier, the soldier's cover or the threat. */
 USTRUCT(meta = (DisplayName = "Soldier Check", Category = "Oxi"))
 struct FOxiSoldierCondition : public FStateTreeAIConditionBase
 {
@@ -59,9 +59,9 @@ struct FOxiSoldierCondition : public FStateTreeAIConditionBase
 UENUM()
 enum class EOxiReaction : uint8
 {
-	/** Fires at once from where he stands. */
+	/** Fires at once from where the soldier stands. */
 	SnapFire,
-	/** Falls back to the spot that hides him best. */
+	/** Falls back to the spot that hides the soldier best. */
 	Flee,
 	/** Charges the threat. */
 	Rush,
@@ -78,9 +78,9 @@ struct FOxiReactionConsiderationInstanceData
 };
 
 /**
- * Scores one reaction from the profile's base weight and the threat snapshot. SnapFire rises when he's loaded and facing the threat
- * and the threat isn't aiming at him. Flee rises when he needs a reload, is hurt or is aimed at. Rush rises when the threat
- * reloads, is hurt or has no dash charge.
+ * Scores one reaction from the profile's base weight and the threat snapshot. SnapFire rises when the soldier is loaded and
+ * facing the threat and the threat isn't aiming at the soldier. Flee rises when the soldier needs a reload, is hurt or is aimed at.
+ * Rush rises when the threat reloads, is hurt or has no dash charge.
  */
 USTRUCT(meta = (DisplayName = "Reaction Weight", Category = "Oxi"))
 struct FOxiReactionConsideration : public FStateTreeConsiderationCommonBase

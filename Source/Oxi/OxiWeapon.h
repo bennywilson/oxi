@@ -51,10 +51,10 @@ public:
 	/** Returns the ammo a reload restores. 0 means the weapon never reloads. */
 	int32 GetAmmoPerReload() const { return AmmoPerReload; }
 
-	/** Returns true when the weapon reloads and has no ammo left. */
+	/** Returns true when the ammo has run out. Always false when AmmoPerReload is 0. */
 	bool NeedsReload() const { return AmmoPerReload > 0 && CurrentAmmoCount <= 0; }
 
-	/** Restores the ammo to AmmoPerReload. */
+	/** Restores ammo */
 	void RefillAmmo() { CurrentAmmoCount = AmmoPerReload; }
 
 	/** Returns the world location of Mesh1P's MuzzleFlash socket, or the weapon's location without one. */
@@ -65,14 +65,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
 	USkeletalMeshComponent* Mesh1P;
 
-	/** Ammo a reload restores. 0 means the weapon has no ammo and never reloads. */
+	/** Ammo a reload restores. 0 means the weapon has no ammo and doesn't reload. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
 	int32 AmmoPerReload;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
 	int32 CurrentAmmoCount;
 
-	/** True from the start of a reload until it completes. Set by the weapon BP. */
+	/** True from the start of a reload until it completes. Set by weapon BPs. */
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "Weapon")
 	bool bReloadInProgress = false;
 

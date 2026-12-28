@@ -86,15 +86,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float ReloadTime = 2.0f;
 
-	/** Shortest time a timed Hide holds before he peeks (s). */
+	/** Shortest time a timed Hide holds before the enemy peeks (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float HideTimeMin = 1.0f;
 
-	/** Longest time a timed Hide holds before he peeks. Below HideTimeMin acts as HideTimeMin (s). */
+	/** Longest time a timed Hide holds before the enemy peeks. Below HideTimeMin acts as HideTimeMin (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float HideTimeMax = 2.0f;
 
-	/** Largest threat distance at which he moves between cover facing the threat and strafing. 0 means he always runs (cm). */
+	/** Largest threat distance at which the enemy strafes between cover facing the threat. 0 means always run (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.0"))
 	float StrafeMoveDistance = 800.0f;
 
@@ -102,7 +102,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "50.0"))
 	float StrafeMoveSpeed = 300.0f;
 
-	/** Fires at the threat while strafing between cover when he can see it. */
+	/** Fires at the threat while strafing between cover when the threat is in view. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
 	bool bFireWhileStrafing = true;
 
@@ -110,11 +110,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.05"))
 	float StrafeShotInterval = 0.5f;
 
-	/** Farthest he strafes in the open from where the strafe started (cm). */
+	/** Farthest an open strafe goes from where it started (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.0", Units = "cm"))
 	float OpenLeashRadius = 600.0f;
 
-	/** Time an open strafe runs before he fires a standing burst (s). */
+	/** Time an open strafe runs before a standing burst (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.0"))
 	float OpenStrafeTime = 3.0f;
 
@@ -122,15 +122,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
 	bool bCanDash = true;
 
-	/** Time he holds still before the first leg of a dash chain (s). */
+	/** Time the enemy holds still before the first leg of a dash chain (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0"))
 	float DashCueTime = 0.2f;
 
-	/** Sound played at him when a dash cue starts. Null plays none. */
+	/** Sound played at the enemy when a dash cue starts. Null plays none. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
 	TObjectPtr<USoundBase> DashCueSound;
 
-	/** Outline palette style he wears during a dash cue. None, or a name the palette lacks, keeps his outline. */
+	/** Outline palette style the enemy wears during a dash cue. None, or a name the palette lacks, keeps the current outline. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
 	FName DashCueOutlineStyle = TEXT("EnemyCue");
 
@@ -147,17 +147,17 @@ public:
 	float RushLegAngle = 35.0f;
 
 	/**
-	 * Walk time to a cover spot above which he dashes part of the way (s). A move beyond side step range also dashes when he flees
-	 * or the threat sees a quarter or more of the path.
+	 * Walk time to a cover spot above which the enemy dashes part of the way (s). A move beyond side step range also dashes when
+	 * fleeing or when the threat sees a quarter or more of the path.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0"))
 	float HopMinWalkTime = 2.5f;
 
-	/** Most legs he dashes toward a cover spot before walking the rest. */
+	/** Most legs dashed toward a cover spot before walking the rest. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "1"))
 	int32 HopDashLegs = 2;
 
-	/** Chance that he dashes sideways when hit or aimed at away from cover (0 never, 1 always). */
+	/** Chance of a sideways dash when hit or aimed at away from cover (0 never, 1 always). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float EvadeChance = 0.3f;
 
@@ -165,7 +165,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0"))
 	float EvadeCooldown = 5.0f;
 
-	/** Chance that he dashes out of cover to fire instead of peeking (0 never, 1 always). */
+	/** Chance of dashing out of cover to fire instead of peeking (0 never, 1 always). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float PopOutChance = 0.3f;
 
@@ -173,7 +173,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "150.0", Units = "cm"))
 	float PopOutDistance = 250.0f;
 
-	/** Chance that he charges on each push opening (0 never, 1 always). */
+	/** Chance of charging on each push opening (0 never, 1 always). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float PushWeight = 0.3f;
 
@@ -181,11 +181,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0"))
 	float PushDistance = 1500.0f;
 
-	/** Shortest time between two of his pushes (s). */
+	/** Shortest time between two pushes by the same enemy (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0"))
 	float PushCooldown = 8.0f;
 
-	/** Time after a push opening he passed up before he rolls PushWeight again (s). */
+	/** Time after a passed-up push opening before PushWeight rolls again (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0"))
 	float PushRetryTime = 2.0f;
 
@@ -193,7 +193,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float PushHealthFraction = 0.4f;
 
-	/** Time the threat must go without aiming at him, exposed or hidden, to count as an opening (s). */
+	/** Time the threat must go without aiming at the enemy, exposed or hidden, to count as an opening (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0"))
 	float PushUnaimedTime = 2.0f;
 

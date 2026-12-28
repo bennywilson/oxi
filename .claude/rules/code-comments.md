@@ -10,6 +10,7 @@ Comments read like API docs. Keep them short.
 - Keep comments timeless. Don't narrate changes or history ("now", "used to", "previously", "for now").
 - Don't narrate or restate the code. Don't explain design rationale, plans, or features that don't exist yet.
 - Don't mention other systems that happen to use the code.
+- Don't use gendered pronouns (he, she, his, her) for characters. Name the subject, such as "the soldier", or rephrase.
 - Match the file's existing style, for example `/** Fire Input Action */` on input properties.
 - No semicolons, em dashes, or filler ("simply", "just", "note that", "ensures", "robust", "seamlessly").
 

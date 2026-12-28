@@ -43,11 +43,11 @@ private:
 	UPROPERTY(EditAnywhere)
 	TObjectPtr<UOxiEnemyProfile> ProfileOverride;
 
-	/** Distance within which the spawned character notices a threat he sees (cm). 0 alerts him when he spawns. */
+	/** Distance within which the spawned character notices a visible threat (cm). 0 alerts the character on spawn. */
 	UPROPERTY(EditAnywhere, meta = (ClampMin = "0", Units = "cm"))
 	float AlertRadius = 0.0f;
 
-	/** Time the spawned character waits after a squadmate's alert before he joins in (s). */
+	/** Time the spawned character waits after a squadmate's alert before joining in (s). */
 	UPROPERTY(EditAnywhere, meta = (ClampMin = "0", Units = "s"))
 	float AlertDelay = 0.0f;
 

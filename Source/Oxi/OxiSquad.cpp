@@ -22,7 +22,7 @@ namespace
 	// Threat health at or below which the squad turns aggressive (0..1)
 	constexpr float AggressiveThreatHealth = 0.4f;
 
-	// Share of members alive at or below which the squad turns cautious (0..1)
+	// Share of members still living at or below which the squad turns cautious (0..1)
 	constexpr float CautiousAliveShare = 0.5f;
 
 	// Angle between neighboring areas on the arc around the threat (degrees)
@@ -217,7 +217,7 @@ void AOxiSquad::UpdateBrain()
 	const AOxiFirstPersonCharacter* const Threat = GetSquadThreat(this);
 	const UOxiDamageComponent* const ThreatDamage = (Threat != nullptr) ? Threat->FindComponentByClass<UOxiDamageComponent>() : nullptr;
 	const float ThreatHealth = (ThreatDamage != nullptr) ? ThreatDamage->GetHealthFraction() : 1.0f;
-	const float AliveShare = static_cast<float>(GetNumAliveSquadMembers()) / static_cast<float>(Total);
+	const float AliveShare = static_cast<float>(GetNumLivingSquadMembers()) / static_cast<float>(Total);
 
 	EOxiSquadPosture NewPosture = EOxiSquadPosture::Steady;
 	if (ThreatHealth <= AggressiveThreatHealth)
@@ -454,40 +454,17 @@ void AOxiSquad::RequestCoverFire(const AOxiCharacter* Reporter)
 /**
  *
  */
-int AOxiSquad::GetNumAliveSquadMembers() const
+int32 AOxiSquad::GetNumLivingSquadMembers() const
 {
-	int NumAlive = 0;
-
-	for (int i = 0; i < CurrentSquadMembers.Num(); i++)
+	int32 NumAlive = 0;
+	for (const AOxiCharacter* const Member : CurrentSquadMembers)
 	{
-		AOxiCharacter* const SquadMember = CurrentSquadMembers[i];
-		UOxiHumanDamageComponent* const DamageComp = Cast<UOxiHumanDamageComponent>(SquadMember->GetComponentByClass(UOxiHumanDamageComponent::StaticClass()));
-		if (DamageComp == nullptr || DamageComp->IsAlive())
+		if (IsMemberAlive(Member))
 		{
-			NumAlive++;
+			++NumAlive;
 		}
 	}
-
 	return NumAlive;
-}
-
-/**
- *
- */
-void AOxiSquad::GetAliveSquadMembers(TArray<AOxiCharacter*>& outSquadMembers)
-{
-	check(outSquadMembers.Num() == 0);
-
-	for (int i = 0; i < CurrentSquadMembers.Num(); i++)
-	{
-		AOxiCharacter* const SquadMember = CurrentSquadMembers[i];
-		UOxiHumanDamageComponent* const DamageComp = Cast<UOxiHumanDamageComponent>(SquadMember->GetComponentByClass(UOxiHumanDamageComponent::StaticClass()));
-		if (DamageComp != nullptr && DamageComp->IsAlive() == false)
-		{
-			continue;
-		}
-		outSquadMembers.Add(SquadMember);
-	}
 }
 
 /**

@@ -61,7 +61,7 @@ public:
 	bool HasReachedDestination() const;
 
 	/**
-	 * Returns the chance (0 to 1) that this enemy starts a push on an opening: the profile's PushWeight scaled by his squad's posture.
+	 * Returns the chance (0 to 1) that this enemy starts a push on an opening: the profile's PushWeight scaled by the squad's posture.
 	 * 1 while oxi.ai.dash forces rushes. 0 without a profile.
 	 */
 	float GetPushChance() const;
@@ -78,22 +78,22 @@ public:
 	 */
 	void SetSoldierRunBlend(const float NewRunBlend);
 
-	/** Plays the profile's dash cue sound and outlines him with the profile's cue style until EndDashCue. Does nothing while a cue runs. */
+	/** Plays the profile's dash cue sound and outlines this enemy with the profile's cue style until EndDashCue. Does nothing while a cue runs. */
 	void StartDashCue();
 
 	/** Restores the outline StartDashCue replaced. Does nothing without a running cue. */
 	void EndDashCue();
 
-	/** Returns the distance within which this enemy notices a threat he sees (cm). 0 alerts him when his AI starts. */
+	/** Returns the distance within which this enemy notices a visible threat (cm). 0 alerts this enemy when the AI starts. */
 	float GetAlertRadius() const { return AlertRadius; }
 
-	/** Returns the time this enemy waits after a squadmate's alert before he joins in (s). */
+	/** Returns the time this enemy waits after a squadmate's alert before joining in (s). */
 	float GetAlertDelay() const { return AlertDelay; }
 
-	/** Sets AlertRadius (cm) and AlertDelay (s), both clamped to 0. Takes effect when his AI starts. */
+	/** Sets AlertRadius (cm) and AlertDelay (s), both clamped to 0. Takes effect when the AI starts. */
 	void SetAlertSettings(const float InAlertRadius, const float InAlertDelay);
 
-	/** Called when this enemy notices the threat, takes a hit, or a squadmate's alert reaches him. */
+	/** Called when this enemy notices the threat, takes a hit, or a squadmate's alert arrives. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "AI")
 	void OnAlerted();
 
@@ -111,11 +111,11 @@ private:
 	UPROPERTY(EditAnywhere, Category = "AI")
 	TObjectPtr<UOxiEnemyProfile> Profile;
 
-	/** Distance within which this enemy notices a threat he sees (cm). 0 alerts him when his AI starts. */
+	/** Distance within which this enemy notices a visible threat (cm). 0 alerts this enemy when the AI starts. */
 	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = "0", Units = "cm"))
 	float AlertRadius = 0.0f;
 
-	/** Time this enemy waits after a squadmate's alert before he joins in (s). */
+	/** Time this enemy waits after a squadmate's alert before joining in (s). */
 	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = "0", Units = "s"))
 	float AlertDelay = 0.0f;
 };

@@ -33,7 +33,7 @@ private:
 	void OnPawnDeath(UOxiDamageComponent* const DamageComp, AActor* const Victim, AActor* const Killer, const EWoundLevel WoundLevel);
 
 #if WITH_GAMEPLAY_DEBUGGER
-	/** Draws the enemy's State Tree state path, profile and squad above his head for one frame. */
+	/** Draws the State Tree state path, profile and squad above the enemy's head for one frame. */
 	void DrawDebugOverlay() const;
 #endif
 

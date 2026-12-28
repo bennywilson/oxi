@@ -104,10 +104,10 @@ public:
 	/** Returns where the threat's center was Seconds ago (clamped to the last half second). Returns zero without a threat. */
 	FVector GetThreatLocationAgo(const float Seconds) const;
 
-	/** Returns true once the enemy noticed the threat, took a hit, or a squadmate's alert reached him. */
+	/** Returns true once the enemy noticed the threat, took a hit, or a squadmate's alert arrived. */
 	bool IsAlerted() const { return bAlerted; }
 
-	/** Alerts the enemy after Delay seconds (clamped to 0). An earlier pending alert wins. Does nothing once he is alerted. */
+	/** Alerts the enemy after Delay seconds (clamped to 0). An earlier pending alert wins. Does nothing once the enemy is alerted. */
 	void AlertAfter(const float Delay);
 
 protected:
@@ -125,7 +125,7 @@ private:
 	/** Listens to NewThreatDash's OnDashStarted and stops listening to the previous one. Null stops listening. */
 	void BindThreatDash(UOxiDashAbility* const NewThreatDash);
 
-	/** Marks the enemy alerted, sends AI.Threat.Alerted, calls the soldier's OnAlerted and reports to his squad. */
+	/** Marks the enemy alerted, sends AI.Threat.Alerted, calls the soldier's OnAlerted and reports to the squad. */
 	void BecomeAlerted();
 
 	// Seconds between checks
@@ -163,10 +163,10 @@ private:
 	/** World time of the latest reaction event (s). Negative before the first. */
 	double LastReactionTime = -1.0;
 
-	/** Distance within which the enemy notices a threat he sees (cm). */
+	/** Distance within which the enemy notices a visible threat (cm). */
 	float AlertRadius = 0.0f;
 
-	/** The enemy noticed the threat, took a hit, or a squadmate's alert reached him. */
+	/** The enemy noticed the threat, took a hit, or a squadmate's alert arrived. */
 	bool bAlerted = false;
 
 	/** World time a squadmate's alert reaches the enemy (s). Negative without one pending. */

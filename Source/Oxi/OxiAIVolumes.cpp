@@ -111,11 +111,6 @@ void AOxiAISpawnSquadTrigger::ActivateSpawnSquadTrigger()
 		return;
 	}
 
-	/*if (Squad != nullptr && Squad->GetNumAliveSquadMembers() > 0)
-	{
-		return;
-	}*/
-
 	if (SquadMembersToSpawn.Num() == 0 && PosedSquadMembersToSpawn.Num() == 0)
 	{
 		UE_LOG(LogOxiAI, Warning, TEXT("AAISpawnSquadTrigger::ActorEnteredVolume() - Volume %s has no squad members to spawn"), *GetFullName());
