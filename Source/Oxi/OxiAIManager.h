@@ -78,6 +78,19 @@ public:
 	/** Restores the outline StartDashCue replaced. Does nothing without a running cue. */
 	void EndDashCue();
 
+	/** Returns the distance within which this enemy notices a threat he sees (cm). 0 alerts him when his AI starts. */
+	float GetAlertRadius() const { return AlertRadius; }
+
+	/** Returns the time this enemy waits after a squadmate's alert before he joins in (s). */
+	float GetAlertDelay() const { return AlertDelay; }
+
+	/** Sets AlertRadius (cm) and AlertDelay (s), both clamped to 0. Takes effect when his AI starts. */
+	void SetAlertSettings(const float InAlertRadius, const float InAlertDelay);
+
+	/** Called when this enemy notices the threat, takes a hit, or a squadmate's alert reaches him. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "AI")
+	void OnAlerted();
+
 private:
 	/** Logs an error if the AnimBP's AnimState enum doesn't match EOxiSoldierAnimState by value and name. */
 	void LogSoldierAnimStateMismatch() const;
@@ -91,6 +104,14 @@ private:
 	/** Behavior and tuning for this enemy. */
 	UPROPERTY(EditAnywhere, Category = "AI")
 	TObjectPtr<UOxiEnemyProfile> Profile;
+
+	/** Distance within which this enemy notices a threat he sees (cm). 0 alerts him when his AI starts. */
+	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = "0", Units = "cm"))
+	float AlertRadius = 0.0f;
+
+	/** Time this enemy waits after a squadmate's alert before he joins in (s). */
+	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = "0", Units = "s"))
+	float AlertDelay = 0.0f;
 };
 
 /**

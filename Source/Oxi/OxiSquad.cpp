@@ -57,6 +57,13 @@ namespace
 		return DamageComp == nullptr || DamageComp->IsAlive();
 	}
 
+	// Returns the threat component on Character's controller, or null.
+	UOxiThreatComponent* FindThreatComponent(const AOxiCharacter* const Character)
+	{
+		const AController* const Controller = IsValid(Character) ? Character->GetController() : nullptr;
+		return (Controller != nullptr) ? Controller->FindComponentByClass<UOxiThreatComponent>() : nullptr;
+	}
+
 	// Returns the first registered player, or null.
 	const AOxiFirstPersonCharacter* GetSquadThreat(UObject* const WorldContext)
 	{
@@ -92,6 +99,43 @@ void AOxiSquad::AddSquadMember(AOxiCharacter* const SquadMemberToAdd)
 	}
 
 	CurrentSquadMembers.Add(SquadMemberToAdd);
+
+	UOxiThreatComponent* const NewThreatComp = FindThreatComponent(SquadMemberToAdd);
+	if (NewThreatComp == nullptr)
+	{
+		return;
+	}
+	if (NewThreatComp->IsAlerted())
+	{
+		AlertSquadmates(*SquadMemberToAdd);
+		return;
+	}
+	for (const AOxiCharacter* const Other : CurrentSquadMembers)
+	{
+		const UOxiThreatComponent* const OtherThreatComp = FindThreatComponent(Other);
+		if (Other != SquadMemberToAdd && OtherThreatComp != nullptr && OtherThreatComp->IsAlerted() && IsMemberAlive(Other))
+		{
+			const AOxiAICharacter* const NewAIMember = Cast<AOxiAICharacter>(SquadMemberToAdd);
+			NewThreatComp->AlertAfter((NewAIMember != nullptr) ? NewAIMember->GetAlertDelay() : 0.0f);
+			return;
+		}
+	}
+}
+
+/**
+ *
+ */
+void AOxiSquad::AlertSquadmates(const AOxiCharacter& Alerted)
+{
+	for (const AOxiCharacter* const Other : CurrentSquadMembers)
+	{
+		UOxiThreatComponent* const OtherThreatComp = FindThreatComponent(Other);
+		if (Other != &Alerted && OtherThreatComp != nullptr && IsMemberAlive(Other))
+		{
+			const AOxiAICharacter* const OtherAI = Cast<AOxiAICharacter>(Other);
+			OtherThreatComp->AlertAfter((OtherAI != nullptr) ? OtherAI->GetAlertDelay() : 0.0f);
+		}
+	}
 }
 
 /**
@@ -350,6 +394,13 @@ void AOxiSquad::Report(AOxiCharacter& Member, const EOxiSquadReport SquadReport)
 			PlaySquadMemberVO(AIMember, EOxiVOType::EnemyDiscovered, nullptr);
 		}
 		break;
+	case EOxiSquadReport::Alerted:
+		if (AIMember != nullptr)
+		{
+			PlaySquadMemberVO(AIMember, EOxiVOType::EnemyDiscovered, nullptr);
+		}
+		AlertSquadmates(Member);
+		break;
 	}
 }
 
@@ -371,7 +422,7 @@ void AOxiSquad::RequestCoverFire(const AOxiCharacter& Reporter)
 		const AOxiAICharacter* const AIMember = Cast<AOxiAICharacter>(Member);
 		const AAIController* const AIController = (AIMember != nullptr) ? Cast<AAIController>(AIMember->GetController()) : nullptr;
 		const UOxiThreatComponent* const ThreatComp = (AIController != nullptr) ? AIController->FindComponentByClass<UOxiThreatComponent>() : nullptr;
-		if (ThreatComp == nullptr || AIMember == &Reporter || IsMemberAlive(AIMember) == false)
+		if (ThreatComp == nullptr || ThreatComp->IsAlerted() == false || AIMember == &Reporter || IsMemberAlive(AIMember) == false)
 		{
 			continue;
 		}

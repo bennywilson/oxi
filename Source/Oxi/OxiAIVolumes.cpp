@@ -160,6 +160,8 @@ void AOxiAISpawnSquadTrigger::ActivateSpawnSquadTrigger()
 		{
 			OxiChar->SetProfile(ProfileOverride);
 		}
+		const AOxiAISquadMemberSpawn* const MemberSpawn = SquadMembersToSpawn[i];
+		OxiChar->SetAlertSettings(MemberSpawn->GetAlertRadius(), MemberSpawn->GetAlertDelay());
 		OxiChar->FinishSpawning(SpawnTransform);
 
 		Squad->AddSquadMember(OxiChar);

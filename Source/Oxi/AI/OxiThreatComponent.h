@@ -99,6 +99,7 @@ struct FOxiThreatSnapshot
  * Measures the threat to the controlled enemy every CheckInterval seconds and keeps the result in a snapshot.
  * The threat is the first player's pawn. Sends an AI.Threat event to the owner's State Tree when the threat
  * comes close, gets a clear line, holds its aim, lands a hit after a quiet spell, or dashes to near the enemy.
+ * Until the enemy is alerted it sends only AI.Threat.Alerted and makes no squad reports.
  */
 UCLASS(ClassGroup = (AI))
 class OXI_API UOxiThreatComponent : public UActorComponent
@@ -120,6 +121,12 @@ public:
 	/** Returns where the threat's center was Seconds ago (clamped to the last half second). Returns zero without a threat. */
 	FVector GetThreatLocationAgo(const float Seconds) const;
 
+	/** Returns true once the enemy noticed the threat, took a hit, or a squadmate's alert reached him. */
+	bool IsAlerted() const { return bAlerted; }
+
+	/** Alerts the enemy after Delay seconds (clamped to 0). An earlier pending alert wins. Does nothing once he is alerted. */
+	void AlertAfter(const float Delay);
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -134,6 +141,9 @@ private:
 
 	/** Listens to NewThreatDash's OnDashStarted and stops listening to the previous one. Null stops listening. */
 	void BindThreatDash(UOxiDashAbility* const NewThreatDash);
+
+	/** Marks the enemy alerted, sends AI.Threat.Alerted, calls the soldier's OnAlerted and reports to his squad. */
+	void BecomeAlerted();
 
 	// Seconds between checks
 	static constexpr float CheckInterval = 0.1f;
@@ -172,6 +182,15 @@ private:
 
 	/** World time of the latest reaction event (s). Negative before the first. */
 	double LastReactionTime = -1.0;
+
+	/** Distance within which the enemy notices a threat he sees (cm). */
+	float AlertRadius = 0.0f;
+
+	/** The enemy noticed the threat, took a hit, or a squadmate's alert reached him. */
+	bool bAlerted = false;
+
+	/** World time a squadmate's alert reaches the enemy (s). Negative without one pending. */
+	double PendingAlertTime = -1.0;
 
 	/** World time the threat last aimed at the enemy, or of the first check (s). Negative before the first check. */
 	double LastAimedTime = -1.0;

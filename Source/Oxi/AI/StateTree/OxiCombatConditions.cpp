@@ -88,6 +88,9 @@ bool FOxiSoldierCondition::TestCondition(FStateTreeExecutionContext& Context) co
 	case EOxiSoldierCheck::HasPushOpening:
 		bResult = HasPushOpening(*Soldier, ThreatComp->GetSnapshot());
 		break;
+	case EOxiSoldierCheck::IsAlerted:
+		bResult = ThreatComp->IsAlerted();
+		break;
 	}
 	return bResult != bInvert;
 }

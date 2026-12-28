@@ -36,6 +36,8 @@ enum class EOxiSquadReport : uint8
 	ThreatReloading,
 	/** The threat came close or dashed in. */
 	Startled,
+	/** He noticed the threat, took a hit, or a squadmate's alert reached him. */
+	Alerted,
 };
 
 /** Multipliers a squad posture applies to profile tuning. */
@@ -99,6 +101,9 @@ private:
 
 	/** Sends AI.Squad.CoverMe to the nearest holding member other than Reporter that sees the threat. */
 	void RequestCoverFire(const AOxiCharacter& Reporter);
+
+	/** Alerts each alive member other than Alerted after his alert delay. */
+	void AlertSquadmates(const AOxiCharacter& Alerted);
 
 	EOxiSquadPosture Posture = EOxiSquadPosture::Steady;
 

@@ -291,6 +291,9 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 		const int32 BestIndex = AIManager->FindCoverSpot(Query, Scores);
 		Best = Scores.IsValidIndex(BestIndex) ? Scores[BestIndex] : FOxiCoverSpotScore();
 
+		// The fresh search replaces the cover component's last answer until its next check, even when it finds nothing.
+		CoverComp->ClearBetterSpot();
+
 		// Within retreat range spots straight away from the threat lose up to StraightBackPenalty.
 		const FVector SoldierLocation = Soldier->GetActorLocation();
 		const FVector AwayFromThreat = (SoldierLocation - Query.Threat->GetActorLocation()).GetSafeNormal2D();
@@ -322,8 +325,6 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 		return EStateTreeRunStatus::Failed;
 	}
 
-	// The fresh search replaces the cover component's last answer until its next check.
-	CoverComp->ClearBetterSpot();
 	const bool bSameCover = Best.Cover == Soldier->GetCurrentCover();
 	if (Best.Spot != Soldier->GetCurrentCoverSpot() && Soldier->AcquireCoverSpot(Best.Cover, Best.Spot) == false)
 	{
@@ -822,7 +823,7 @@ EStateTreeRunStatus FOxiEvadeTask::EnterState(FStateTreeExecutionContext& Contex
 	const FVector Start = Soldier->GetActorLocation();
 	const FVector Side = FVector::CrossProduct(Threat->GetActorLocation() - Start, FVector::UpVector).GetSafeNormal2D();
 	const float Length = Dash->GetDashSettings().Distance;
-	FVector BestLanding;
+	FVector BestLanding = FVector::ZeroVector;
 	float BestRoom = 0.0f;
 	for (const float Sign : { 1.0f, -1.0f })
 	{

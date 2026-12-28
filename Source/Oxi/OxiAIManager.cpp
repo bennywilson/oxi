@@ -632,6 +632,15 @@ void AOxiAICharacter::EndDashCue()
 /**
  *
  */
+void AOxiAICharacter::SetAlertSettings(const float InAlertRadius, const float InAlertDelay)
+{
+	AlertRadius = FMath::Max(InAlertRadius, 0.0f);
+	AlertDelay = FMath::Max(InAlertDelay, 0.0f);
+}
+
+/**
+ *
+ */
 AOxiWeapon* AOxiAICharacter::GetWeapon() const
 {
 	TArray<AActor*> AttachedActors;

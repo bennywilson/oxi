@@ -761,7 +761,8 @@ void AOxiPlayerController::UpdateAutoAim(const float DT)
 		return;
 	}
 
-	if (((AOxiFirstPersonCharacter*)GetPawn())->AimingDownSights) {
+	const AOxiFirstPersonCharacter* const PlayerPawn = Cast<AOxiFirstPersonCharacter>(GetPawn());
+	if (PlayerPawn == nullptr || PlayerPawn->AimingDownSights) {
 		return;
 	}
 

@@ -25,6 +25,8 @@ enum class EOxiSoldierCheck : uint8
 	IsThreatClose,
 	/** The threat is within his push distance and reloading, without a dash charge, hurt or not aiming at him, and he may push. */
 	HasPushOpening,
+	/** He noticed the threat, took a hit, or a squadmate's alert reached him. */
+	IsAlerted,
 };
 
 USTRUCT()
