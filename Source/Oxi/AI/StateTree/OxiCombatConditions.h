@@ -17,7 +17,7 @@ enum class EOxiSoldierCheck : uint8
 	HoldsSafeSpot,
 	/** His cover component found a better spot. See UOxiCoverComponent::HasBetterSpot. */
 	HasBetterSpot,
-	/** His clip is empty. */
+	/** His weapon needs a reload. */
 	NeedsReload,
 	/** The threat is within his push distance and reloading, without a dash charge, hurt or not aiming at him, and he may push. */
 	HasPushOpening,
@@ -79,7 +79,7 @@ struct FOxiReactionConsiderationInstanceData
 
 /**
  * Scores one reaction from the profile's base weight and the threat snapshot. SnapFire rises when he's loaded and facing the threat
- * and the threat isn't aiming at him. Flee rises with an empty clip, lost health or the threat's aim. Rush rises when the threat
+ * and the threat isn't aiming at him. Flee rises when he needs a reload, is hurt or is aimed at. Rush rises when the threat
  * reloads, is hurt or has no dash charge.
  */
 USTRUCT(meta = (DisplayName = "Reaction Weight", Category = "Oxi"))

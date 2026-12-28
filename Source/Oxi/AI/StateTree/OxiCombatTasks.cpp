@@ -451,7 +451,7 @@ EStateTreeRunStatus FOxiMoveToCoverTask::Tick(FStateTreeExecutionContext& Contex
 		const UOxiThreatComponent* const ThreatComp = GetControllerComponent<UOxiThreatComponent>(Data.AIController);
 		AOxiWeapon* const Weapon = Soldier->GetWeapon();
 		const bool bCanFire = ThreatComp != nullptr && ThreatComp->GetSnapshot().bHasLineOfSight && Weapon != nullptr
-			&& Weapon->GetCurrentAmmoCount() > 0 && Threat != nullptr;
+			&& Weapon->NeedsReload() == false && Threat != nullptr;
 		if (bCanFire)
 		{
 			FireAtThreat(Weapon, ThreatComp, Profile, Threat);
@@ -500,7 +500,7 @@ EStateTreeRunStatus FOxiFireBurstTask::EnterState(FStateTreeExecutionContext& Co
 	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
 	const UOxiThreatComponent* const ThreatComp = GetControllerComponent<UOxiThreatComponent>(Data.AIController);
 	const AOxiWeapon* const Weapon = (Soldier != nullptr) ? Soldier->GetWeapon() : nullptr;
-	if (Weapon == nullptr || ThreatComp == nullptr || Soldier->GetProfile() == nullptr || Weapon->GetCurrentAmmoCount() <= 0)
+	if (Weapon == nullptr || ThreatComp == nullptr || Soldier->GetProfile() == nullptr || Weapon->NeedsReload())
 	{
 		return EStateTreeRunStatus::Failed;
 	}
@@ -554,7 +554,7 @@ EStateTreeRunStatus FOxiFireBurstTask::Tick(FStateTreeExecutionContext& Context,
 	AOxiWeapon* const Weapon = (Soldier != nullptr) ? Soldier->GetWeapon() : nullptr;
 	const UOxiEnemyProfile* const Profile = (Soldier != nullptr) ? Soldier->GetProfile() : nullptr;
 	const APawn* const Threat = (ThreatComp != nullptr) ? ThreatComp->GetSnapshot().Threat.Get() : nullptr;
-	if (Weapon == nullptr || Profile == nullptr || Threat == nullptr || Weapon->GetCurrentAmmoCount() <= 0)
+	if (Weapon == nullptr || Profile == nullptr || Threat == nullptr || Weapon->NeedsReload())
 	{
 		return EStateTreeRunStatus::Succeeded;
 	}
@@ -589,7 +589,7 @@ EStateTreeRunStatus FOxiReloadTask::EnterState(FStateTreeExecutionContext& Conte
 
 	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
 	const AOxiWeapon* const Weapon = (Soldier != nullptr) ? Soldier->GetWeapon() : nullptr;
-	if (Weapon == nullptr || Soldier->GetProfile() == nullptr || Weapon->GetCurrentAmmoCount() >= Weapon->GetClipSize())
+	if (Weapon == nullptr || Soldier->GetProfile() == nullptr || Weapon->GetCurrentAmmoCount() >= Weapon->GetAmmoPerReload())
 	{
 		return EStateTreeRunStatus::Succeeded;
 	}
@@ -1095,7 +1095,7 @@ EStateTreeRunStatus FOxiStrafeTask::Tick(FStateTreeExecutionContext& Context, co
 		StartStrafe(Data, Soldier, Threat);
 	}
 
-	if (Data.ElapsedTime >= Profile->OpenStrafeTime || Weapon->GetCurrentAmmoCount() <= 0)
+	if (Data.ElapsedTime >= Profile->OpenStrafeTime || Weapon->NeedsReload())
 	{
 		return EStateTreeRunStatus::Succeeded;
 	}

@@ -115,7 +115,8 @@ struct FOxiFireBurstTaskInstanceData
  * Faces the threat, raises the weapon and fires the profile's burst at where the threat was the profile's aim lag ago.
  * From cover he fires over or around it. He needs a clear trace from his eyes to the threat's on entry, or from cover a peek point
  * that sees the threat. He counts as in cover within 75 cm of his held spot.
- * Succeeds after the burst or when the clip runs dry. Fails without a weapon, ammo, a view of the threat or a needed shoot token.
+ * Succeeds after the burst or when the weapon needs a reload. Fails without a weapon, with a weapon that needs a reload,
+ * without a view of the threat or without a needed shoot token.
  */
 USTRUCT(meta = (DisplayName = "Fire Burst", Category = "Oxi"))
 struct FOxiFireBurstTask : public FStateTreeAITaskBase
@@ -143,7 +144,10 @@ struct FOxiReloadTaskInstanceData
 	float ElapsedTime = 0.0f;
 };
 
-/** Plays the reload pose for the profile's reload time, then fills the clip. Succeeds at once with a full clip or no weapon. */
+/**
+ * Plays the reload pose for the profile's reload time, then refills the weapon's ammo.
+ * Succeeds at once with full ammo, with a weapon that never reloads or without a weapon.
+ */
 USTRUCT(meta = (DisplayName = "Reload", Category = "Oxi"))
 struct FOxiReloadTask : public FStateTreeAITaskBase
 {
@@ -288,7 +292,7 @@ struct FOxiStrafeTaskInstanceData
  * Strafes in the open facing the threat. Holds the open idle pose until there is a threat.
  * Each point lies 2 to 4 m to a side, nudged toward the profile's preferred range
  * and kept within the profile's OpenLeashRadius of the start. Picks a new point at least every second and fires
- * moving shots with line of sight. Succeeds after the profile's OpenStrafeTime or with an empty clip.
+ * moving shots with line of sight. Succeeds after the profile's OpenStrafeTime or when the weapon needs a reload.
  */
 USTRUCT(meta = (DisplayName = "Strafe", Category = "Oxi"))
 struct FOxiStrafeTask : public FStateTreeAITaskBase

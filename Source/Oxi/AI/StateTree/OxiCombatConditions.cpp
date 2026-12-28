@@ -41,11 +41,11 @@ namespace
 			|| Snapshot.ThreatHealthFraction <= Profile->PushHealthFraction || Snapshot.TimeSinceAimedAt >= Profile->PushUnaimedTime;
 	}
 
-	// Returns true when Soldier's clip is empty. False without a weapon. Soldier must not be null.
-	bool IsClipEmpty(const AOxiAICharacter* Soldier)
+	// Returns true when Soldier's weapon needs a reload. False without a weapon. Soldier must not be null.
+	bool NeedsReload(const AOxiAICharacter* Soldier)
 	{
 		const AOxiWeapon* const Weapon = Soldier->GetWeapon();
-		return Weapon != nullptr && Weapon->GetCurrentAmmoCount() <= 0;
+		return Weapon != nullptr && Weapon->NeedsReload();
 	}
 }
 
@@ -76,7 +76,7 @@ bool FOxiSoldierCondition::TestCondition(FStateTreeExecutionContext& Context) co
 		bResult = CoverComp->HasBetterSpot();
 		break;
 	case EOxiSoldierCheck::NeedsReload:
-		bResult = IsClipEmpty(Soldier);
+		bResult = NeedsReload(Soldier);
 		break;
 	case EOxiSoldierCheck::HasPushOpening:
 		bResult = HasPushOpening(Soldier, ThreatComp->GetSnapshot());
@@ -103,7 +103,7 @@ float FOxiReactionConsideration::GetScore(FStateTreeExecutionContext& Context) c
 	}
 
 	const FOxiThreatSnapshot& Snapshot = ThreatComp->GetSnapshot();
-	const bool bClipEmpty = IsClipEmpty(Soldier);
+	const bool bNeedsReload = NeedsReload(Soldier);
 	const FOxiPostureScales Scales = AOxiSquad::GetPostureScales(Soldier);
 	float RawScore = 0.0f;
 	switch (Reaction)
@@ -115,12 +115,12 @@ float FOxiReactionConsideration::GetScore(FStateTreeExecutionContext& Context) c
 			? (Snapshot.Threat->GetActorLocation() - SoldierLocation).GetSafeNormal2D() : FVector::ZeroVector;
 		const float FacingDot = Soldier->GetActorForwardVector().GetSafeNormal2D() | ToThreat;
 		const bool bFacing = FacingDot >= FMath::Cos(FMath::DegreesToRadians(FacingAngle));
-		RawScore = Profile->SnapFireWeight * (bClipEmpty ? 0.1f : 1.0f) * (bFacing ? 1.5f : 1.0f) * (Snapshot.bIsAimedAt ? 1.0f : 1.5f);
+		RawScore = Profile->SnapFireWeight * (bNeedsReload ? 0.1f : 1.0f) * (bFacing ? 1.5f : 1.0f) * (Snapshot.bIsAimedAt ? 1.0f : 1.5f);
 		break;
 	}
 	case EOxiReaction::Flee:
 		RawScore = Profile->FleeWeight * Scales.Flee
-			* (1.0f + (bClipEmpty ? 2.0f : 0.0f) + 2.0f * (1.0f - Snapshot.HealthFraction) + (Snapshot.bIsAimedAt ? 1.0f : 0.0f));
+			* (1.0f + (bNeedsReload ? 2.0f : 0.0f) + 2.0f * (1.0f - Snapshot.HealthFraction) + (Snapshot.bIsAimedAt ? 1.0f : 0.0f));
 		break;
 	case EOxiReaction::Rush:
 		RawScore = Profile->RushWeight * Scales.Rush * (1.0f + (Snapshot.bIsThreatReloading ? 2.0f : 0.0f) + (1.0f - Snapshot.ThreatHealthFraction)
