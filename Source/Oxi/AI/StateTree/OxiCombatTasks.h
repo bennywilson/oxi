@@ -18,7 +18,10 @@ struct FOxiMoveToCoverTaskInstanceData
 	UPROPERTY(EditAnywhere, Category = Context)
 	TObjectPtr<AAIController> AIController = nullptr;
 
-	/** Picks the spot that hides him best with no regard for range, peek or his current spot. */
+	/**
+	 * Picks the spot that hides him best with no regard for range, peek or his current spot. With the threat within the profile's
+	 * StrafeMoveDistance, spots straight away from it score lower.
+	 */
 	UPROPERTY(EditAnywhere, Category = Parameter)
 	bool bFlee = false;
 
@@ -51,10 +54,11 @@ struct FOxiMoveToCoverTaskInstanceData
 };
 
 /**
- * Reserves a cover spot and walks the soldier to it. Takes the cover component's best spot, or with bFlee a fresh search for
- * the spot that hides him best. A spot on his own cover within side step range he reaches by strafing while facing the threat.
- * With the threat within the profile's StrafeMoveDistance he strafes facing the threat and fires as he goes.
- * When the walk would take longer than the profile's HopMinWalkTime or cross the threat's view, he dashes part of the way first.
+ * Reserves a cover spot and walks the soldier to it. With a threat he runs a fresh cover search, weighted by bFlee or his squad
+ * area. Without one he takes the cover component's best spot. A spot on his own cover within side step range (350 cm) he reaches
+ * by strafing while facing the threat. With the threat within the profile's StrafeMoveDistance he strafes facing the threat and
+ * fires as he goes. Beyond side step range he dashes part of the way first when he flees, the walk takes longer than the profile's
+ * HopMinWalkTime, or the threat sees a quarter or more of the path.
  * Succeeds on arrival in the hide pose. Fails without a spot, a reservation or a path.
  */
 USTRUCT(meta = (DisplayName = "Move To Cover", Category = "Oxi"))
@@ -70,8 +74,11 @@ struct FOxiMoveToCoverTask : public FStateTreeAITaskBase
 	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
 
 private:
-	/** Starts the walk to SpotLocation, strafing facing Threat when in range. Releases his cover and returns false without a path. */
-	static bool StartWalkToSpot(FInstanceDataType& Data, class AOxiAICharacter& Soldier, APawn* const Threat, const FVector& SpotLocation);
+	/**
+	 * Starts the walk to SpotLocation, strafing facing Threat when in range. Releases his cover and returns false without a path.
+	 * Soldier must not be null. A null Threat walks without facing it.
+	 */
+	static bool StartWalkToSpot(FInstanceDataType& Data, class AOxiAICharacter* Soldier, APawn* Threat, const FVector& SpotLocation);
 };
 
 USTRUCT()
@@ -106,8 +113,8 @@ struct FOxiFireBurstTaskInstanceData
 
 /**
  * Faces the threat, raises the weapon and fires the profile's burst at where the threat was the profile's aim lag ago.
- * From cover he fires over or around it. He needs line of sight, or from cover a peek point that sees the threat.
- * He counts as in cover within 75 cm of his held spot.
+ * From cover he fires over or around it. He needs a clear trace from his eyes to the threat's on entry, or from cover a peek point
+ * that sees the threat. He counts as in cover within 75 cm of his held spot.
  * Succeeds after the burst or when the clip runs dry. Fails without a weapon, ammo, a view of the threat or a needed shoot token.
  */
 USTRUCT(meta = (DisplayName = "Fire Burst", Category = "Oxi"))
@@ -224,8 +231,9 @@ struct FOxiRushTaskInstanceData
 
 /**
  * Leaves cover and closes on the threat. With the profile's bCanDash and a dash charge he holds still for the profile's cue time,
- * then dashes legs that zig-zag in. He runs when a leg finds no clear landing or the chain ends short.
- * Succeeds within StopDistance of the threat, when the run stops, or after MaxTime.
+ * then dashes legs that zig-zag in. Each leg lands closer to the threat. He runs when a leg finds no clear landing or the chain
+ * ends short. Succeeds when a leg lands within StopDistance plus 100 cm of the threat, when the run comes within StopDistance or
+ * stops, or after MaxTime.
  * Fails without a threat, or with bPush when the push roll or token fails.
  */
 USTRUCT(meta = (DisplayName = "Rush", Category = "Oxi"))
@@ -241,8 +249,8 @@ struct FOxiRushTask : public FStateTreeAITaskBase
 	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
 
 private:
-	/** Starts the run at Threat. Returns false without a path. */
-	static bool StartRun(FInstanceDataType& Data, class AOxiAICharacter& Soldier, APawn& Threat);
+	/** Starts the run at Threat. Returns false without a path. Soldier and Threat must not be null. */
+	static bool StartRun(FInstanceDataType& Data, class AOxiAICharacter* Soldier, APawn* Threat);
 };
 
 USTRUCT()
@@ -295,8 +303,8 @@ struct FOxiStrafeTask : public FStateTreeAITaskBase
 	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
 
 private:
-	/** Anchors the leash at his location, sets the strafe speed and faces Threat. */
-	static void StartStrafe(FInstanceDataType& Data, class AOxiAICharacter& Soldier, APawn& Threat);
+	/** Anchors the leash at his location, sets the strafe speed and faces Threat. Soldier and Threat must not be null. */
+	static void StartStrafe(FInstanceDataType& Data, class AOxiAICharacter* Soldier, APawn* Threat);
 };
 
 USTRUCT()

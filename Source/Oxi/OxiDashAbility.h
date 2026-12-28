@@ -52,6 +52,9 @@ public:
 	UFUNCTION(BlueprintCallable)
 	EOxiAbilityFailReason TryDashTo(FVector Location);
 
+	/** Returns true when Location lies within the dash Distance of From in 2D (1 cm slack), the range TryDashTo accepts. */
+	bool IsInTeleportRange(const FVector& From, const FVector& Location) const;
+
 	/** Replaces the dash's numbers, for upgrades. Takes effect on the next dash. */
 	UFUNCTION(BlueprintCallable)
 	void SetDashSettings(const FOxiDashSettings& NewSettings) { DashSettings = NewSettings; }

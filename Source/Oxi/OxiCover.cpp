@@ -160,37 +160,7 @@ void AOxiCover::OnDestructibleTakeDamage(AActor* const DamageCauser, float Damag
 		return;
 	}
 
-	if (ProtectionLevel != EOxiCoverProtectionLevel::Broken)
-	{
-		ProtectionLevel = EOxiCoverProtectionLevel::Broken;
-		OnProtectionLevelChanged.Broadcast(this, EOxiCoverProtectionLevel::Broken);
-	}
-}
-
-/**
- *
- */
-UOxiCoverSpotComponent* AOxiCover::GetBestCoverSpot(const FVector TargetPosition)
-{
-	const FVector CoverToTargetVec = (TargetPosition - GetActorLocation()).GetSafeNormal();
-	float closestVecMatch = -999.0f;
-	UOxiCoverSpotComponent* BestCoverSpot = nullptr;
-	for (UOxiCoverSpotComponent* const CurCoverSpot : CoverSpots)
-	{
-		if (CurCoverSpot->IsTaken())
-		{
-			continue;
-		}
-
-		float dot = CurCoverSpot->GetComponentRotation().Vector().Dot(CoverToTargetVec);
-		if (dot > closestVecMatch)
-		{
-			BestCoverSpot = CurCoverSpot;
-			closestVecMatch = dot;
-		}
-	}
-
-	return BestCoverSpot;
+	ProtectionLevel = EOxiCoverProtectionLevel::Broken;
 }
 
 /**
@@ -246,7 +216,7 @@ void AOxiCover::UpdateVisTraces()
 
 		float leftLeanVis = 0;
 		float rightLeanVis = 0;
-		float overTopVis = 0;
+		float OverTopVis = 0;
 		for (int32 iTrace = 0; iTrace < visiblityTraces.Num(); iTrace++)
 		{
 			FTraceDatum traceData;
@@ -263,7 +233,7 @@ void AOxiCover::UpdateVisTraces()
 			{
 				if (bCrouchCover)
 				{
-					overTopVis += 1.0f;
+					OverTopVis += 1.0f;
 				}
 				else if (iTrace < halfNumTraces)
 				{
@@ -288,7 +258,7 @@ void AOxiCover::UpdateVisTraces()
 
 		if (bCrouchCover)
 		{
-			curCoverSpot->SetOverTopVisibilityToTarget(overTopVis / visiblityTraces.Num());
+			curCoverSpot->SetOverTopVisibilityToTarget(OverTopVis / visiblityTraces.Num());
 		}
 		else
 		{
@@ -319,18 +289,18 @@ void AOxiCover::UpdateVisTraces()
 		float leftLeanVis = 0;
 		float rightLeanVis = 0;
 
-		TArray<FVector, TInlineAllocator<2>> firePositions;
+		TArray<FVector, TInlineAllocator<2>> FirePositions;
 		if (bCrouchCover)
 		{
-			firePositions.Add(curCoverSpot->GetOverTopFirePoint());
+			FirePositions.Add(curCoverSpot->GetOverTopFirePoint());
 		}
 		else
 		{
-			firePositions.Add(curCoverSpot->GetLeanLeftFirePoint());
-			firePositions.Add(curCoverSpot->GetLeanRightFirePoint());
+			FirePositions.Add(curCoverSpot->GetLeanLeftFirePoint());
+			FirePositions.Add(curCoverSpot->GetLeanRightFirePoint());
 		}
 
-		for (const FVector& firePosition : firePositions)
+		for (const FVector& FirePosition : FirePositions)
 		{
 			const float startOffset = -((UOxiAIManager::VisCellWidth * UOxiAIManager::HalfVisCellsAcross) - (UOxiAIManager::VisCellWidth * 0.5f));
 
@@ -347,7 +317,7 @@ void AOxiCover::UpdateVisTraces()
 					const FVector cellPos = FVector(xPos, yPos, basePos.Z);
 
 					FTraceHandle traceHandle = GetWorld()->AsyncLineTraceByChannel(
-						EAsyncTraceType::Single, firePosition, cellPos, ECollisionChannel::ECC_Visibility, params);
+						EAsyncTraceType::Single, FirePosition, cellPos, ECollisionChannel::ECC_Visibility, params);
 					if (traceHandle.IsValid() == false)
 					{
 						continue;
@@ -404,9 +374,9 @@ void AOxiCover::DebugDrawCoverInfo()
 
 		if (IsCrouchCover())
 		{
-			const float overTopVisibility = coverSpot->GetOverTopVisibilityToTarget();
-			const FColor overTopColor = FMath::Lerp(FLinearColor::Red, FLinearColor::Green, overTopVisibility).ToFColor(false);
-			DrawDebugSphere(GetWorld(), coverSpot->GetOverTopFirePoint(), debugSphereRadius, 16, overTopColor);
+			const float OverTopVisibility = coverSpot->GetOverTopVisibilityToTarget();
+			const FColor OverTopColor = FMath::Lerp(FLinearColor::Red, FLinearColor::Green, OverTopVisibility).ToFColor(false);
+			DrawDebugSphere(GetWorld(), coverSpot->GetOverTopFirePoint(), debugSphereRadius, 16, OverTopColor);
 			continue;
 		}
 

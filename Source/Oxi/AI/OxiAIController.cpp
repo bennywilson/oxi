@@ -70,8 +70,8 @@ void AOxiAIController::OnPossess(APawn* InPawn)
 		DamageComp->OnDeath.AddUObject(this, &AOxiAIController::OnPawnDeath);
 	}
 
-	ThreatComponent->StartChecks(*PossessedPawn, *Profile);
-	CoverComponent->StartChecks(*OxiCharacter, *Profile, *ThreatComponent);
+	ThreatComponent->StartChecks(OxiCharacter, Profile);
+	CoverComponent->StartChecks(OxiCharacter, Profile, ThreatComponent);
 
 	StateTreeComponent->SetStateTreeReference(Profile->StateTreeRef);
 	StateTreeComponent->StartLogic();
@@ -117,7 +117,7 @@ void AOxiAIController::DrawDebugOverlay() const
 	const AOxiSquad* const Squad = OxiCharacter->GetSquad();
 	const FString SquadText = (Squad != nullptr)
 		? FString::Printf(TEXT("%s %s%s"), *Squad->GetActorNameOrLabel(), *UEnum::GetDisplayValueAsText(Squad->GetPosture()).ToString(),
-			Squad->IsCovering(*OxiCharacter) ? TEXT(" covering") : TEXT(""))
+			Squad->IsCovering(OxiCharacter) ? TEXT(" covering") : TEXT(""))
 		: FString(TEXT("No squad"));
 	const FString Text = FString::Printf(TEXT("%s\n%s\n%s"),
 		StatePath.IsEmpty() ? TEXT("Not running") : *StatePath,

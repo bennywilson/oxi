@@ -7,9 +7,9 @@
 #include "Components/OxiDamageComponent.h"
 #include "OxiThreatComponent.generated.h"
 
+class AOxiCharacter;
 class UOxiDashAbility;
 class UOxiEnemyProfile;
-enum class EOxiSquadReport : uint8;
 struct FGameplayTag;
 
 /** What an enemy knows about its threat. UOxiThreatComponent refreshes it every check. */
@@ -50,14 +50,6 @@ struct FOxiThreatSnapshot
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	bool bIsAimedAt = false;
 
-	/** Time since the enemy last took damage (s). Negative when it hasn't taken any. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
-	float TimeSinceHit = -1.0f;
-
-	/** The enemy took damage within the profile's just-hit time. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
-	bool bWasJustHit = false;
-
 	/** A trace from the enemy's eyes reaches the threat's collision center. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	bool bHasLineOfSight = false;
@@ -65,10 +57,6 @@ struct FOxiThreatSnapshot
 	/** Enemy's health as a fraction of its base health (0 to 1). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	float HealthFraction = 1.0f;
-
-	/** Enemy's dash charge level, as UOxiAbility::GetChargeLevel returns it. 0 when the enemy has no dash. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
-	float DashChargeLevel = 0.0f;
 
 	/** Threat's health as a fraction of its base health (0 to 1). 1 when the threat has no damage component. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
@@ -82,14 +70,6 @@ struct FOxiThreatSnapshot
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	bool bIsThreatReloading = false;
 
-	/** Where the threat's latest dash ends, ignoring collision (world space). Zero before its first dash. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
-	FVector ThreatDashEndLocation = FVector::ZeroVector;
-
-	/** Time since the threat's latest dash started (s). Negative before its first dash. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
-	float TimeSinceThreatDash = -1.0f;
-
 	/** Time since the threat last aimed within the profile's ThreatAimAngle of the enemy, exposed or not, or since checks started (s). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	float TimeSinceAimedAt = 0.0f;
@@ -97,8 +77,8 @@ struct FOxiThreatSnapshot
 
 /**
  * Measures the threat to the controlled enemy every CheckInterval seconds and keeps the result in a snapshot.
- * The threat is the first player's pawn. Sends an AI.Threat event to the owner's State Tree when the threat
- * comes close, gets a clear line, holds its aim, lands a hit after a quiet spell, or dashes to near the enemy.
+ * The threat is the first player's pawn. Sends AI.Threat.Close or AI.Threat.DashLanding to the owner's State Tree when the threat
+ * comes close or dashes to near the enemy. Rolls AI.Threat.Evade when the threat lands a hit after a quiet spell or holds its aim.
  * Until the enemy is alerted it sends only AI.Threat.Alerted and makes no squad reports.
  */
 UCLASS(ClassGroup = (AI))
@@ -109,8 +89,11 @@ class OXI_API UOxiThreatComponent : public UActorComponent
 public:
 	UOxiThreatComponent();
 
-	/** Starts checks on InEnemy with InProfile's thresholds. The first check runs after a random delay of up to one interval. */
-	void StartChecks(APawn& InEnemy, const UOxiEnemyProfile& InProfile);
+	/**
+	 * Starts checks on InEnemy with InProfile's thresholds. The first check runs after a random delay of up to one interval.
+	 * Only stops checks when either is null.
+	 */
+	void StartChecks(AOxiCharacter* InEnemy, const UOxiEnemyProfile* InProfile);
 
 	/** Stops checks and resets the snapshot to its defaults. */
 	void StopChecks();
@@ -166,7 +149,7 @@ private:
 	FOxiThreatSnapshot Snapshot;
 
 	UPROPERTY(Transient)
-	TObjectPtr<APawn> Enemy;
+	TObjectPtr<AOxiCharacter> Enemy;
 
 	UPROPERTY(Transient)
 	TObjectPtr<const UOxiEnemyProfile> Profile;
@@ -176,9 +159,6 @@ private:
 
 	/** World time of the enemy's latest damage (s). Negative before any damage. */
 	double LastHitTime = -1.0;
-
-	/** World time the threat's latest dash started (s). Negative before its first dash. */
-	double LastThreatDashTime = -1.0;
 
 	/** World time of the latest reaction event (s). Negative before the first. */
 	double LastReactionTime = -1.0;
@@ -201,17 +181,11 @@ private:
 	/** Sends Tag unless a reaction event went out within the profile's ReactionCooldown. Reports Startled to the squad when sent. */
 	void SendReactionEvent(const FGameplayTag& Tag);
 
-	/** Gives Report to the enemy's squad. Does nothing without a squad. */
-	void ReportToSquad(const EOxiSquadReport Report) const;
-
 	/**
 	 * Sends AI.Threat.Evade on a roll of the profile's EvadeChance. Skips it within the profile's EvadeCooldown,
 	 * near the enemy's held cover spot, or without a dash charge.
 	 */
 	void TrySendEvade();
-
-	/** Where the threat's latest dash ends, ignoring collision (world space). */
-	FVector LastThreatDashEndLocation = FVector::ZeroVector;
 
 	/** Dash ability that OnThreatDashStarted listens to. */
 	TWeakObjectPtr<UOxiDashAbility> BoundThreatDash;

@@ -32,8 +32,6 @@ struct FDebugTraceData
 	bool HitSomething;
 };
 
-DECLARE_MULTICAST_DELEGATE_TwoParams(FOnProtectionLevel, class AOxiCover* const, EOxiCoverProtectionLevel);
-
 UCLASS(Blueprintable, editinlinenew, meta = (BlueprintSpawnableComponent))
 class OXI_API UOxiCoverSpotComponent : public UArrowComponent
 {
@@ -128,10 +126,6 @@ public:
 	/** Returns true when users crouch behind this cover and fire over it. False when they stand and lean around it. */
 	bool IsCrouchCover() const;
 
-	/** Returns the free spot that faces TargetPosition most directly, or null when every spot is taken. */
-	UFUNCTION(BlueprintCallable)
-	UOxiCoverSpotComponent* GetBestCoverSpot(const FVector TargetPosition);
-
 	const TArray<UOxiCoverSpotComponent*>& GetCoverSpots() const { return CoverSpots; }
 
 	uint32 GetCoverIndex() const { return CoverIndex; }
@@ -143,9 +137,6 @@ protected:
 private:
 	UFUNCTION()
 	void OnDestructibleTakeDamage(AActor* const DamageCauser, float DamageAmount);
-
-public:
-	FOnProtectionLevel OnProtectionLevelChanged;
 
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)

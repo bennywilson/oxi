@@ -78,17 +78,20 @@ public:
 	UFUNCTION(BlueprintPure)
 	EOxiSquadPosture GetPosture() const { return Posture; }
 
-	/** Returns the multipliers the squad's posture applies. All 1 when Character has no squad. */
-	static FOxiPostureScales GetPostureScales(const AOxiCharacter& Character);
+	/** Returns the multipliers the squad's posture applies. All 1 when Character is null or has no squad. */
+	static FOxiPostureScales GetPostureScales(const AOxiCharacter* Character);
 
-	/** Takes Report from Member, plays its bark, and asks a holding squadmate to cover him when he leaves or reloads. */
-	void Report(AOxiCharacter& Member, const EOxiSquadReport Report);
+	/**
+	 * Takes SquadReport from Member, plays its bark, and asks a holding squadmate to cover him when he leaves or reloads.
+	 * Does nothing for a null Member.
+	 */
+	void Report(AOxiCharacter* Member, const EOxiSquadReport SquadReport);
 
-	/** Fills the area on the arc around the threat that Member's cover search rewards. Returns false when he has none. */
-	bool GetArea(const AActor& Member, FVector& OutCenter, float& OutRadius) const;
+	/** Fills the area on the arc around the threat that Member's cover search rewards. Returns false when he has none or is null. */
+	bool GetArea(const AActor* Member, FVector& OutCenter, float& OutRadius) const;
 
-	/** Returns true while Member holds the squad's cover-me order. */
-	bool IsCovering(const AActor& Member) const;
+	/** Returns true while Member holds the squad's cover-me order. False for a null Member. */
+	bool IsCovering(const AActor* Member) const;
 
 private:
 	void SquadMemberKilledCB(UOxiDamageComponent* const DamageComp, AActor* const Victim, AActor* const Killer, const EWoundLevel WoundLevel);
@@ -96,14 +99,14 @@ private:
 	/** Updates the posture from the alive share, recent losses and the threat's health, then reassigns areas. */
 	void UpdateBrain();
 
-	/** Gives each alive member an area on an arc around Threat at his preferred range, in bearing order. */
-	void UpdateAreas(const AActor& Threat);
+	/** Gives each alive member an area on an arc around Threat at his preferred range, in bearing order. Threat must not be null. */
+	void UpdateAreas(const AActor* Threat);
 
-	/** Sends AI.Squad.CoverMe to the nearest holding member other than Reporter that sees the threat. */
-	void RequestCoverFire(const AOxiCharacter& Reporter);
+	/** Sends AI.Squad.CoverMe to the nearest holding member other than Reporter that sees the threat. Reporter must not be null. */
+	void RequestCoverFire(const AOxiCharacter* Reporter);
 
 	/** Alerts each alive member other than Alerted after his alert delay. */
-	void AlertSquadmates(const AOxiCharacter& Alerted);
+	void AlertSquadmates(const AOxiCharacter* Alerted);
 
 	EOxiSquadPosture Posture = EOxiSquadPosture::Steady;
 

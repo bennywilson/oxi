@@ -23,8 +23,11 @@ class OXI_API UOxiCoverComponent : public UActorComponent
 public:
 	UOxiCoverComponent();
 
-	/** Starts checks for InEnemy with InProfile's cover settings against InThreat's threat. The first check runs after a random delay. */
-	void StartChecks(AOxiCharacter& InEnemy, const UOxiEnemyProfile& InProfile, const UOxiThreatComponent& InThreat);
+	/**
+	 * Starts checks for InEnemy with InProfile's cover settings against InThreat's threat. The first check runs after a random delay.
+	 * Only stops checks when any of them is null.
+	 */
+	void StartChecks(AOxiCharacter* InEnemy, const UOxiEnemyProfile* InProfile, const UOxiThreatComponent* InThreat);
 
 	/** Stops checks and clears every result. */
 	void StopChecks();
@@ -35,14 +38,14 @@ public:
 	/** Returns the best spot from the latest search. Spot is null when no spot passed every gate. */
 	const FOxiCoverSpotScore& GetBestScore() const { return BestScore; }
 
-	/** Returns true when the best spot beats the held spot by the switch margin, or the held spot fails a gate, or the enemy holds none. */
+	/**
+	 * Returns true when the best spot differs from the held spot and the enemy holds none, the held spot fails a gate, or the best
+	 * spot beats it by the switch margin after he stayed at it for the settings' MinHoldTime.
+	 */
 	bool HasBetterSpot() const { return bHasBetterSpot; }
 
 	/** Clears the better-spot flag until the next check. */
 	void ClearBetterSpot() { bHasBetterSpot = false; }
-
-	/** Returns every spot's result from the latest search. */
-	const TArray<FOxiCoverSpotScore>& GetSearchScores() const { return SearchScores; }
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

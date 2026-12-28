@@ -10,6 +10,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "OxiCharacter.generated.h"
 
+enum class EOxiSquadReport : uint8;
 
 UENUM(BlueprintType)
 enum class EOxiVOType : uint8
@@ -85,19 +86,19 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	void SetSquad(class AOxiSquad* newSquad) { Squad = newSquad; }
+	void SetSquad(class AOxiSquad* NewSquad) { Squad = NewSquad; }
 
 	/** Returns the squad this character belongs to, or null if it has none. */
 	AOxiSquad* GetSquad() const { return Squad; }
+
+	/** Gives Report to this character's squad. Does nothing without a squad. */
+	void ReportToSquad(const EOxiSquadReport Report);
+
 	void SetVOData(const TArray<FOxiVOData>& inVO) { VOData = inVO; }
 
 	TArray<FOxiVOData>& GetVOData() { return VOData; }
 
-	/** Releases the current cover, then takes Cover's free spot facing threatLocation most directly. Returns false when Cover has no free spot. */
-	UFUNCTION(BlueprintCallable)
-	bool AcquireCover(AOxiCover* const Cover, FVector threatLocation);
-
-	/** Releases the current cover, then takes Spot on Cover. Returns false when Spot is taken or isn't one of Cover's spots. */
+	/** Releases the current cover, then takes Spot on Cover. Returns false when Cover is null, or Spot is taken or isn't one of Cover's spots. */
 	bool AcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot);
 
 	/** Frees the current cover and spot. Does nothing without cover. */
@@ -109,6 +110,9 @@ public:
 
 	/** Returns the cover spot this character holds, or null without cover. */
 	UOxiCoverSpotComponent* GetCurrentCoverSpot() const { return CurrentCoverSpot; }
+
+	/** Returns true when this character holds a cover spot and stands within 75 cm of it in 2D. */
+	bool IsAtCoverSpot() const;
 
 	const TMap<FName, float>& GetHitBoneToDamageMultiplier() const { return HitBoneToDamageMultiplier; }
 

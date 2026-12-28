@@ -42,7 +42,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Threat", meta = (ClampMin = "0.0"))
 	float ThreatAimedTime = 0.3f;
 
-	/** Time after taking damage during which the enemy counts as just hit (s). */
+	/** Time after taking damage during which another hit rolls no evade (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Threat", meta = (ClampMin = "0.0"))
 	float ThreatJustHitTime = 0.5f;
 
@@ -146,7 +146,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", ClampMax = "80.0"))
 	float RushLegAngle = 35.0f;
 
-	/** Walk time to a cover spot above which he dashes part of the way. A path the threat sees dashes at any length (s). */
+	/**
+	 * Walk time to a cover spot above which he dashes part of the way (s). A move beyond side step range also dashes when he flees
+	 * or the threat sees a quarter or more of the path.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0"))
 	float HopMinWalkTime = 2.5f;
 
@@ -166,8 +169,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float PopOutChance = 0.3f;
 
-	/** Length of the dash out of cover to fire (cm). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", Units = "cm"))
+	/** Length of the dash out of cover to fire (cm, at least the dash planner's 150 cm shortest leg). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "150.0", Units = "cm"))
 	float PopOutDistance = 250.0f;
 
 	/** Chance that he charges on each push opening (0 never, 1 always). */

@@ -15,14 +15,10 @@ enum class EOxiSoldierCheck : uint8
 {
 	/** He holds a cover spot that passes every cover gate. */
 	HoldsSafeSpot,
-	/** His cover component found a better spot. */
+	/** His cover component found a better spot. See UOxiCoverComponent::HasBetterSpot. */
 	HasBetterSpot,
 	/** His clip is empty. */
 	NeedsReload,
-	/** A trace from his eyes reaches the threat. */
-	HasLineOfSight,
-	/** The threat is inside his close range. */
-	IsThreatClose,
 	/** The threat is within his push distance and reloading, without a dash charge, hurt or not aiming at him, and he may push. */
 	HasPushOpening,
 	/** He noticed the threat, took a hit, or a squadmate's alert reached him. */

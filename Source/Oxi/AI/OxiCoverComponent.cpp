@@ -11,24 +11,22 @@
 #include "OxiSquad.h"
 #include "TimerManager.h"
 
-namespace
-{
-	// Distance from the held spot within which a soldier counts as at it (cm)
-	constexpr float ReachedDistance = 75.0f;
-}
-
 UOxiCoverComponent::UOxiCoverComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void UOxiCoverComponent::StartChecks(AOxiCharacter& InEnemy, const UOxiEnemyProfile& InProfile, const UOxiThreatComponent& InThreat)
+void UOxiCoverComponent::StartChecks(AOxiCharacter* InEnemy, const UOxiEnemyProfile* InProfile, const UOxiThreatComponent* InThreat)
 {
 	StopChecks();
+	if (InEnemy == nullptr || InProfile == nullptr || InThreat == nullptr)
+	{
+		return;
+	}
 
-	Enemy = &InEnemy;
-	Profile = &InProfile;
-	Threat = &InThreat;
+	Enemy = InEnemy;
+	Profile = InProfile;
+	Threat = InThreat;
 
 	// A random first delay keeps enemies that start together from searching on the same frame
 	const float FirstDelay = FMath::FRandRange(0.0f, CheckInterval);
@@ -81,26 +79,22 @@ void UOxiCoverComponent::RunCheck()
 	Query.Settings = Profile->CoverSettings;
 	if (const AOxiSquad* const Squad = Enemy->GetSquad())
 	{
-		Squad->GetArea(*Enemy, Query.AreaCenter, Query.AreaRadius);
+		Squad->GetArea(Enemy, Query.AreaCenter, Query.AreaRadius);
 	}
 
 	const bool bWasCompromised = CurrentScore.Spot != nullptr && CurrentScore.Reject != EOxiCoverReject::None;
 	AOxiCover* const HeldCover = Enemy->GetCurrentCover();
 	UOxiCoverSpotComponent* const HeldSpot = Enemy->GetCurrentCoverSpot();
-	CurrentScore = (HeldCover != nullptr && HeldSpot != nullptr) ? AIManager->RateCoverSpot(Query, *HeldCover, *HeldSpot) : FOxiCoverSpotScore();
+	CurrentScore = AIManager->RateCoverSpot(Query, HeldCover, HeldSpot);
 	const bool bIsCompromised = CurrentScore.Spot != nullptr && CurrentScore.Reject != EOxiCoverReject::None;
 	if (bIsCompromised && bWasCompromised == false)
 	{
-		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Cover_Compromised);
-		if (AOxiSquad* const Squad = Enemy->GetSquad())
-		{
-			Squad->Report(*Enemy, EOxiSquadReport::Flanked);
-		}
+		OxiAITags::SendEvent(GetOwner(), OxiAITags::Cover_Compromised);
+		Enemy->ReportToSquad(EOxiSquadReport::Flanked);
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
-	const bool bIsAtSpot = HeldSpot != nullptr && FVector::Dist2D(Enemy->GetActorLocation(), HeldSpot->GetComponentLocation()) <= ReachedDistance;
-	if (bIsAtSpot == false || CurrentScore.Spot != HeldSpot)
+	if (Enemy->IsAtCoverSpot() == false || CurrentScore.Spot != HeldSpot)
 	{
 		SpotReachedTime = Now;
 	}
@@ -121,6 +115,6 @@ void UOxiCoverComponent::RunCheck()
 		&& (CurrentScore.Spot == nullptr || bIsCompromised || bIsClearlyBetter);
 	if (bHasBetterSpot && bHadBetterSpot == false)
 	{
-		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Cover_BetterSpot);
+		OxiAITags::SendEvent(GetOwner(), OxiAITags::Cover_BetterSpot);
 	}
 }

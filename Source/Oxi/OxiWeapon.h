@@ -68,7 +68,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
 	int CurrentAmmoCount;
 
-	/** True from the start of a reload until it completes. The weapon Blueprint sets it. */
+	/** True from the start of a reload until it completes. Set by the weapon BP. */
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "Weapon")
 	bool bReloadInProgress = false;
 

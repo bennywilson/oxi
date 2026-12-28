@@ -19,14 +19,13 @@ namespace
 	// Divides raw reaction scores into the 0 to 1 range that State Tree clamps considerations to
 	constexpr float ReactionScoreDivisor = 6.0f;
 
-	// Returns true when Snapshot's threat leaves Soldier an opening to push and his profile and the push token allow one.
-	bool HasPushOpening(const AOxiAICharacter& Soldier, const FOxiThreatSnapshot& Snapshot)
+	// Returns true when Snapshot's threat leaves Soldier an opening to push and his push chance and the push token allow one.
+	// Soldier must not be null.
+	bool HasPushOpening(const AOxiAICharacter* Soldier, const FOxiThreatSnapshot& Snapshot)
 	{
-		const UOxiEnemyProfile* const Profile = Soldier.GetProfile();
-		const UOxiAIManager* const AIManager = GetOxiAIManager(const_cast<AOxiAICharacter*>(&Soldier));
-		const bool bForced = UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Rush;
-		const float Weight = (Profile != nullptr) ? Profile->PushWeight * AOxiSquad::GetPostureScales(Soldier).Push : 0.0f;
-		if (Profile == nullptr || AIManager == nullptr || Snapshot.Threat == nullptr || (Weight <= 0.0f && bForced == false))
+		const UOxiEnemyProfile* const Profile = Soldier->GetProfile();
+		const UOxiAIManager* const AIManager = GetOxiAIManager(const_cast<AOxiAICharacter*>(Soldier));
+		if (Profile == nullptr || AIManager == nullptr || Snapshot.Threat == nullptr || Soldier->GetPushChance() <= 0.0f)
 		{
 			return false;
 		}
@@ -34,7 +33,7 @@ namespace
 		{
 			return false;
 		}
-		if (bForced)
+		if (UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Rush)
 		{
 			return true;
 		}
@@ -42,10 +41,10 @@ namespace
 			|| Snapshot.ThreatHealthFraction <= Profile->PushHealthFraction || Snapshot.TimeSinceAimedAt >= Profile->PushUnaimedTime;
 	}
 
-	// Returns true when Soldier's clip is empty. False without a weapon.
-	bool IsClipEmpty(const AOxiAICharacter& Soldier)
+	// Returns true when Soldier's clip is empty. False without a weapon. Soldier must not be null.
+	bool IsClipEmpty(const AOxiAICharacter* Soldier)
 	{
-		const AOxiWeapon* const Weapon = Soldier.GetWeapon();
+		const AOxiWeapon* const Weapon = Soldier->GetWeapon();
 		return Weapon != nullptr && Weapon->GetCurrentAmmoCount() <= 0;
 	}
 }
@@ -77,19 +76,15 @@ bool FOxiSoldierCondition::TestCondition(FStateTreeExecutionContext& Context) co
 		bResult = CoverComp->HasBetterSpot();
 		break;
 	case EOxiSoldierCheck::NeedsReload:
-		bResult = IsClipEmpty(*Soldier);
-		break;
-	case EOxiSoldierCheck::HasLineOfSight:
-		bResult = ThreatComp->GetSnapshot().bHasLineOfSight;
-		break;
-	case EOxiSoldierCheck::IsThreatClose:
-		bResult = ThreatComp->GetSnapshot().bIsClose;
+		bResult = IsClipEmpty(Soldier);
 		break;
 	case EOxiSoldierCheck::HasPushOpening:
-		bResult = HasPushOpening(*Soldier, ThreatComp->GetSnapshot());
+		bResult = HasPushOpening(Soldier, ThreatComp->GetSnapshot());
 		break;
 	case EOxiSoldierCheck::IsAlerted:
 		bResult = ThreatComp->IsAlerted();
+		break;
+	default:
 		break;
 	}
 	return bResult != bInvert;
@@ -108,8 +103,8 @@ float FOxiReactionConsideration::GetScore(FStateTreeExecutionContext& Context) c
 	}
 
 	const FOxiThreatSnapshot& Snapshot = ThreatComp->GetSnapshot();
-	const bool bClipEmpty = IsClipEmpty(*Soldier);
-	const FOxiPostureScales Scales = AOxiSquad::GetPostureScales(*Soldier);
+	const bool bClipEmpty = IsClipEmpty(Soldier);
+	const FOxiPostureScales Scales = AOxiSquad::GetPostureScales(Soldier);
 	float RawScore = 0.0f;
 	switch (Reaction)
 	{
@@ -130,6 +125,8 @@ float FOxiReactionConsideration::GetScore(FStateTreeExecutionContext& Context) c
 	case EOxiReaction::Rush:
 		RawScore = Profile->RushWeight * Scales.Rush * (1.0f + (Snapshot.bIsThreatReloading ? 2.0f : 0.0f) + (1.0f - Snapshot.ThreatHealthFraction)
 			+ (Snapshot.ThreatDashChargeLevel < 1.0f ? 1.0f : 0.0f));
+		break;
+	default:
 		break;
 	}
 	return RawScore / ReactionScoreDivisor;

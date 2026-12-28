@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "HAL/IConsoleManager.h"
 #include "NavigationSystem.h"
 #include "OxiDashAbility.h"
 #include "OxiAIManager.h"
@@ -19,9 +20,6 @@ namespace
 
 	// Largest gap between a navmesh raycast's stop and the landing that still counts as a clear path (cm)
 	constexpr float PathTolerance = 30.0f;
-
-	// Slack on the dash distance for legs planned at full length (cm)
-	constexpr float LengthTolerance = 1.0f;
 
 	// Shortest leg FindDashLeg tries (cm)
 	constexpr float MinLegLength = 150.0f;
@@ -50,40 +48,45 @@ EOxiForcedDash UOxiDashPlanner::GetForcedDash()
 	return EOxiForcedDash::None;
 }
 
-bool UOxiDashPlanner::FindDashLeg(const ACharacter& Dasher, const FVector& Direction, const float Length, const AActor* Threat,
-	const float MinThreatDistance, const float MaxTurn, FVector& OutLanding)
+bool UOxiDashPlanner::FindDashLeg(const ACharacter* Dasher, const FOxiDashLegQuery& Query, FVector& OutLanding)
 {
-	const FVector Start = Dasher.GetActorLocation();
-	const FVector Forward = Direction.GetSafeNormal2D();
-	if (Forward.IsNearlyZero())
+	const FVector Forward = Query.Direction.GetSafeNormal2D();
+	if (Dasher == nullptr || Forward.IsNearlyZero())
 	{
 		return false;
 	}
 
+	const FVector Start = Dasher->GetActorLocation();
 	static const float Turns[] = { 0.0f, 20.0f, -20.0f, 40.0f, -40.0f, 60.0f, -60.0f, 80.0f, -80.0f };
 	static const float Scales[] = { 1.0f, 0.75f, 0.5f };
 	for (const float Scale : Scales)
 	{
-		const float LegLength = Length * Scale;
+		const float LegLength = Query.Length * Scale;
 		if (LegLength < MinLegLength)
 		{
 			continue;
 		}
 		for (const float Turn : Turns)
 		{
-			if (FMath::Abs(Turn) > MaxTurn)
+			if (FMath::Abs(Turn) > Query.MaxTurn)
 			{
 				continue;
 			}
 			const FVector Target = Start + Forward.RotateAngleAxis(Turn, FVector::UpVector) * LegLength;
-			const EOxiDashLegReject Reject = CheckDashLeg(&Dasher, Start, Target, Threat, MinThreatDistance, OutLanding);
+			EOxiDashLegReject Reject = CheckDashLeg(Dasher, Start, Target, Query.Threat, Query.MinThreatDistance, OutLanding);
+			if (Reject == EOxiDashLegReject::None && Query.bMustCloseOnThreat && Query.Threat != nullptr)
+			{
+				const FVector ThreatLocation = Query.Threat->GetActorLocation();
+				const bool bCloser = FVector::Dist2D(OutLanding, ThreatLocation) < FVector::Dist2D(Start, ThreatLocation);
+				Reject = bCloser ? EOxiDashLegReject::None : EOxiDashLegReject::NotCloser;
+			}
 			if (Reject == EOxiDashLegReject::None)
 			{
-				UE_VLOG_SEGMENT(&Dasher, LogOxiAI, Verbose, Start, OutLanding, FColor::Green, TEXT("dash leg"));
+				UE_VLOG_SEGMENT(Dasher, LogOxiAI, Verbose, Start, OutLanding, FColor::Green, TEXT("dash leg"));
 				return true;
 			}
-			UE_VLOG_SEGMENT(&Dasher, LogOxiAI, Verbose, Start, Target, FColor::Red, TEXT("%s"), *UEnum::GetValueAsString(Reject));
-			UE_VLOG_UELOG(&Dasher, LogOxiAI, Verbose, TEXT("%s dash leg %.0f cm turn %.0f rejected %s"), *Dasher.GetName(), LegLength, Turn,
+			UE_VLOG_SEGMENT(Dasher, LogOxiAI, Verbose, Start, Target, FColor::Red, TEXT("%s"), *UEnum::GetValueAsString(Reject));
+			UE_VLOG_UELOG(Dasher, LogOxiAI, Verbose, TEXT("%s dash leg %.0f cm turn %.0f rejected %s"), *Dasher->GetName(), LegLength, Turn,
 				*UEnum::GetValueAsString(Reject));
 		}
 	}
@@ -100,12 +103,6 @@ EOxiDashLegReject UOxiDashPlanner::CheckDashLeg(const ACharacter* Dasher, FVecto
 	if (NavSys == nullptr || Capsule == nullptr)
 	{
 		return EOxiDashLegReject::OffNavmesh;
-	}
-
-	const UOxiDashAbility* const Dash = Dasher->FindComponentByClass<UOxiDashAbility>();
-	if (Dash != nullptr && FVector::Dist2D(Start, Target) > Dash->GetDashSettings().Distance + LengthTolerance)
-	{
-		return EOxiDashLegReject::TooFar;
 	}
 
 	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
@@ -130,6 +127,12 @@ EOxiDashLegReject UOxiDashPlanner::CheckDashLeg(const ACharacter* Dasher, FVecto
 	}
 
 	OutLanding = LandingNav + FVector(0.0f, 0.0f, HalfHeight + LandingClearance);
+	const UOxiDashAbility* const Dash = Dasher->FindComponentByClass<UOxiDashAbility>();
+	if (Dash != nullptr && Dash->IsInTeleportRange(Start, OutLanding) == false)
+	{
+		return EOxiDashLegReject::TooFar;
+	}
+
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(OxiDashLeg), false, Dasher);
 	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), HalfHeight);
 	if (World->OverlapBlockingTestByChannel(OutLanding, FQuat::Identity, Capsule->GetCollisionObjectType(), Shape, Params))

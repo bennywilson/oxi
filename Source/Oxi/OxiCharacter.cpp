@@ -18,6 +18,7 @@
 #include "OxiAIManager.h"
 #include "OxiCheatManager.h"
 #include "OxiGameMode.h"
+#include "OxiSquad.h"
 #include "Components/OxiHumanDamageComponent.h"
 #include "OxiDashAbility.h"
 #include "OxiWeapon.h"
@@ -185,16 +186,23 @@ void AOxiCharacter::DestroyCharacter()
 /**
  *
  */
-bool AOxiCharacter::AcquireCover(AOxiCover* const cover, const FVector threatLocation)
+void AOxiCharacter::ReportToSquad(const EOxiSquadReport Report)
 {
-	ReleaseCover();
-
-	if (cover == nullptr)
+	if (Squad != nullptr)
 	{
-		return false;
+		Squad->Report(this, Report);
 	}
+}
 
-	return AcquireCoverSpot(cover, cover->GetBestCoverSpot(threatLocation));
+/**
+ *
+ */
+bool AOxiCharacter::IsAtCoverSpot() const
+{
+	// Distance from the held spot within which a character counts as at it (cm)
+	constexpr float AtSpotDistance = 75.0f;
+
+	return CurrentCoverSpot != nullptr && FVector::Dist2D(CurrentCoverSpot->GetComponentLocation(), GetActorLocation()) <= AtSpotDistance;
 }
 
 /**
@@ -762,7 +770,8 @@ void AOxiPlayerController::UpdateAutoAim(const float DT)
 	}
 
 	const AOxiFirstPersonCharacter* const PlayerPawn = Cast<AOxiFirstPersonCharacter>(GetPawn());
-	if (PlayerPawn == nullptr || PlayerPawn->AimingDownSights) {
+	if (PlayerPawn == nullptr || PlayerPawn->AimingDownSights)
+	{
 		return;
 	}
 

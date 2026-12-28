@@ -32,15 +32,6 @@ enum class EOxiAbilityStopReason : uint8
 };
 
 /**
- *
- */
-UENUM(BlueprintType)
-enum class EOxiAbilityType : uint8
-{
-	Dash
-};
-
-/**
  * An ability whose spent uses recharge one at a time.
  */
 UCLASS(Blueprintable, ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
@@ -69,8 +60,6 @@ public:
 
 	UFUNCTION(BlueprintCallable)
 	float GetNormalizedRunningTime();
-
-	EOxiAbilityType GetAbilityType() const { return AbilityType; }
 
 	bool IsRunning() const { return bIsRunning; }
 
@@ -104,9 +93,6 @@ protected:
 	/** Called when a use comes back after the ability had run out. */
 	UFUNCTION(BlueprintImplementableEvent)
 	void CoolDownFinished_Internal();
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	EOxiAbilityType AbilityType;
 
 	/** Shortest time for one spent use to come back. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)

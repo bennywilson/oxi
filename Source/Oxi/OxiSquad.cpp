@@ -40,9 +40,6 @@ namespace
 	// Speed below which a member counts as holding (cm/s)
 	constexpr float HoldingSpeed = 50.0f;
 
-	// Distance from his cover spot within which a member counts as holding (cm)
-	constexpr float HoldingSpotDistance = 75.0f;
-
 	// Time before the same bark may play again (s)
 	constexpr double VORepeatTime = 10.0;
 
@@ -107,7 +104,7 @@ void AOxiSquad::AddSquadMember(AOxiCharacter* const SquadMemberToAdd)
 	}
 	if (NewThreatComp->IsAlerted())
 	{
-		AlertSquadmates(*SquadMemberToAdd);
+		AlertSquadmates(SquadMemberToAdd);
 		return;
 	}
 	for (const AOxiCharacter* const Other : CurrentSquadMembers)
@@ -125,12 +122,12 @@ void AOxiSquad::AddSquadMember(AOxiCharacter* const SquadMemberToAdd)
 /**
  *
  */
-void AOxiSquad::AlertSquadmates(const AOxiCharacter& Alerted)
+void AOxiSquad::AlertSquadmates(const AOxiCharacter* Alerted)
 {
 	for (const AOxiCharacter* const Other : CurrentSquadMembers)
 	{
 		UOxiThreatComponent* const OtherThreatComp = FindThreatComponent(Other);
-		if (Other != &Alerted && OtherThreatComp != nullptr && IsMemberAlive(Other))
+		if (Other != Alerted && OtherThreatComp != nullptr && IsMemberAlive(Other))
 		{
 			const AOxiAICharacter* const OtherAI = Cast<AOxiAICharacter>(Other);
 			OtherThreatComp->AlertAfter((OtherAI != nullptr) ? OtherAI->GetAlertDelay() : 0.0f);
@@ -149,7 +146,7 @@ void AOxiSquad::SquadMemberKilledCB(UOxiDamageComponent* const DamageComp, AActo
 	check(OxiChar != nullptr);
 
 	DamageComp->OnDeath.RemoveAll(this);
-	Report(*OxiChar, EOxiSquadReport::Down);
+	Report(OxiChar, EOxiSquadReport::Down);
 }
 
 /**
@@ -187,18 +184,18 @@ void AOxiSquad::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	const double curTimeSec = GetWorld()->GetTimeSeconds();
+	const double CurrentTime = GetWorld()->GetTimeSeconds();
 	for (int i = RunningVO.Num() - 1; i >= 0; i--)
 	{
-		if (curTimeSec > RunningVO[i].StartTime + 5.0f)
+		if (CurrentTime > RunningVO[i].StartTime + 5.0f)
 		{
 			RunningVO.RemoveAt(i);
 		}
 	}
 
-	if (curTimeSec >= NextBrainTime)
+	if (CurrentTime >= NextBrainTime)
 	{
-		NextBrainTime = curTimeSec + BrainInterval;
+		NextBrainTime = CurrentTime + BrainInterval;
 		UpdateBrain();
 	}
 }
@@ -240,16 +237,16 @@ void AOxiSquad::UpdateBrain()
 
 	if (Threat != nullptr)
 	{
-		UpdateAreas(*Threat);
+		UpdateAreas(Threat);
 	}
 }
 
 /**
  *
  */
-void AOxiSquad::UpdateAreas(const AActor& Threat)
+void AOxiSquad::UpdateAreas(const AActor* Threat)
 {
-	const FVector ThreatLocation = Threat.GetActorLocation();
+	const FVector ThreatLocation = Threat->GetActorLocation();
 	TArray<TPair<float, const AOxiCharacter*>> Bearings;
 	FVector BearingSum = FVector::ZeroVector;
 	for (const AOxiCharacter* const Member : CurrentSquadMembers)
@@ -290,9 +287,9 @@ void AOxiSquad::UpdateAreas(const AActor& Threat)
 /**
  *
  */
-bool AOxiSquad::GetArea(const AActor& Member, FVector& OutCenter, float& OutRadius) const
+bool AOxiSquad::GetArea(const AActor* Member, FVector& OutCenter, float& OutRadius) const
 {
-	const FVector* const Center = AreaCenters.Find(&Member);
+	const FVector* const Center = (Member != nullptr) ? AreaCenters.Find(Member) : nullptr;
 	if (Center == nullptr)
 	{
 		return false;
@@ -305,18 +302,18 @@ bool AOxiSquad::GetArea(const AActor& Member, FVector& OutCenter, float& OutRadi
 /**
  *
  */
-bool AOxiSquad::IsCovering(const AActor& Member) const
+bool AOxiSquad::IsCovering(const AActor* Member) const
 {
-	return CoverMeHolder.Get() == &Member && GetWorld()->GetTimeSeconds() < CoverMeEndTime;
+	return Member != nullptr && CoverMeHolder.Get() == Member && GetWorld()->GetTimeSeconds() < CoverMeEndTime;
 }
 
 /**
  *
  */
-FOxiPostureScales AOxiSquad::GetPostureScales(const AOxiCharacter& Character)
+FOxiPostureScales AOxiSquad::GetPostureScales(const AOxiCharacter* Character)
 {
 	FOxiPostureScales Scales;
-	const AOxiSquad* const Squad = Character.GetSquad();
+	const AOxiSquad* const Squad = (Character != nullptr) ? Character->GetSquad() : nullptr;
 	const EOxiSquadPosture SquadPosture = (Squad != nullptr) ? Squad->GetPosture() : EOxiSquadPosture::Steady;
 	if (SquadPosture == EOxiSquadPosture::Aggressive)
 	{
@@ -338,10 +335,15 @@ FOxiPostureScales AOxiSquad::GetPostureScales(const AOxiCharacter& Character)
 /**
  *
  */
-void AOxiSquad::Report(AOxiCharacter& Member, const EOxiSquadReport SquadReport)
+void AOxiSquad::Report(AOxiCharacter* Member, const EOxiSquadReport SquadReport)
 {
-	UE_VLOG_UELOG(this, LogOxiAI, Verbose, TEXT("%s reports %s"), *Member.GetName(), *UEnum::GetValueAsString(SquadReport));
-	AOxiAICharacter* const AIMember = Cast<AOxiAICharacter>(&Member);
+	if (Member == nullptr)
+	{
+		return;
+	}
+
+	UE_VLOG_UELOG(this, LogOxiAI, Verbose, TEXT("%s reports %s"), *Member->GetName(), *UEnum::GetValueAsString(SquadReport));
+	AOxiAICharacter* const AIMember = Cast<AOxiAICharacter>(Member);
 	switch (SquadReport)
 	{
 	case EOxiSquadReport::Reloading:
@@ -366,7 +368,7 @@ void AOxiSquad::Report(AOxiCharacter& Member, const EOxiSquadReport SquadReport)
 		}
 		if (const AOxiFirstPersonCharacter* const Threat = GetSquadThreat(this))
 		{
-			UpdateAreas(*Threat);
+			UpdateAreas(Threat);
 		}
 		break;
 	case EOxiSquadReport::Down:
@@ -375,7 +377,7 @@ void AOxiSquad::Report(AOxiCharacter& Member, const EOxiSquadReport SquadReport)
 		for (AOxiCharacter* const Other : CurrentSquadMembers)
 		{
 			AOxiAICharacter* const OtherAI = Cast<AOxiAICharacter>(Other);
-			if (OtherAI != nullptr && OtherAI != &Member && IsMemberAlive(OtherAI))
+			if (OtherAI != nullptr && OtherAI != Member && IsMemberAlive(OtherAI))
 			{
 				PlaySquadMemberVO(OtherAI, EOxiVOType::BattleChatter, nullptr);
 				break;
@@ -401,13 +403,15 @@ void AOxiSquad::Report(AOxiCharacter& Member, const EOxiSquadReport SquadReport)
 		}
 		AlertSquadmates(Member);
 		break;
+	default:
+		break;
 	}
 }
 
 /**
  *
  */
-void AOxiSquad::RequestCoverFire(const AOxiCharacter& Reporter)
+void AOxiSquad::RequestCoverFire(const AOxiCharacter* Reporter)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (CoverMeHolder.IsValid() && Now < CoverMeEndTime)
@@ -422,16 +426,15 @@ void AOxiSquad::RequestCoverFire(const AOxiCharacter& Reporter)
 		const AOxiAICharacter* const AIMember = Cast<AOxiAICharacter>(Member);
 		const AAIController* const AIController = (AIMember != nullptr) ? Cast<AAIController>(AIMember->GetController()) : nullptr;
 		const UOxiThreatComponent* const ThreatComp = (AIController != nullptr) ? AIController->FindComponentByClass<UOxiThreatComponent>() : nullptr;
-		if (ThreatComp == nullptr || ThreatComp->IsAlerted() == false || AIMember == &Reporter || IsMemberAlive(AIMember) == false)
+		if (ThreatComp == nullptr || ThreatComp->IsAlerted() == false || AIMember == Reporter || IsMemberAlive(AIMember) == false)
 		{
 			continue;
 		}
 
 		const UOxiCoverSpotComponent* const Spot = AIMember->GetCurrentCoverSpot();
-		const bool bHolding = Spot != nullptr && AIMember->GetVelocity().Size2D() < HoldingSpeed
-			&& FVector::Dist2D(Spot->GetComponentLocation(), AIMember->GetActorLocation()) <= HoldingSpotDistance;
+		const bool bHolding = AIMember->IsAtCoverSpot() && AIMember->GetVelocity().Size2D() < HoldingSpeed;
 		const bool bSeesThreat = ThreatComp->GetSnapshot().bHasLineOfSight || (Spot != nullptr && Spot->GetPeekVisibilityToTarget() > 0.0f);
-		const float Distance = FVector::Dist2D(AIMember->GetActorLocation(), Reporter.GetActorLocation());
+		const float Distance = FVector::Dist2D(AIMember->GetActorLocation(), Reporter->GetActorLocation());
 		if (bHolding && bSeesThreat && Distance < BestDistance)
 		{
 			BestDistance = Distance;
@@ -443,8 +446,8 @@ void AOxiSquad::RequestCoverFire(const AOxiCharacter& Reporter)
 	{
 		CoverMeHolder = BestMember;
 		CoverMeEndTime = Now + CoverMeTime;
-		UE_VLOG_UELOG(BestMember, LogOxiAI, Verbose, TEXT("%s covers %s"), *BestMember->GetName(), *Reporter.GetName());
-		OxiAITags::SendEvent(*BestMember->GetController(), OxiAITags::Squad_CoverMe);
+		UE_VLOG_UELOG(BestMember, LogOxiAI, Verbose, TEXT("%s covers %s"), *BestMember->GetName(), *Reporter->GetName());
+		OxiAITags::SendEvent(BestMember->GetController(), OxiAITags::Squad_CoverMe);
 	}
 }
 
@@ -531,16 +534,18 @@ bool AOxiSquad::PlaySquadMemberVO(class AOxiAICharacter* const squadMember, EOxi
 
 	while (availableVO.Num())
 	{
-		const int randIdx = FMath::RandRange(0, availableVO.Num() - 1);
-		FOxiVOData& selectedVO = *availableVO[randIdx];
-		availableVO.RemoveAtSwap(randIdx);
-		if (selectedVO.StartTime <= 0.0f || currentTimeSeconds - selectedVO.StartTime > VORepeatTime)
+		const int RandomIndex = FMath::RandRange(0, availableVO.Num() - 1);
+		FOxiVOData& SelectedVO = *availableVO[RandomIndex];
+		availableVO.RemoveAtSwap(RandomIndex);
+		if (SelectedVO.StartTime <= 0.0f || currentTimeSeconds - SelectedVO.StartTime > VORepeatTime)
 		{
-			selectedVO.StartTime = currentTimeSeconds;
-			RunningVO.Add(selectedVO);
+			SelectedVO.StartTime = currentTimeSeconds;
+			RunningVO.Add(SelectedVO);
 
 			FVector someVec(ForceInitToZero);
-			UGameplayStatics::SpawnSoundAttached(selectedVO.SoundWave, squadMember->GetRootComponent(), EName(), someVec, (FRotator)FRotator::ZeroRotator, (EAttachLocation::Type)EAttachLocation::KeepRelativeOffset, true, 1.0f, 1.0f, 0.0f, soundAttenuation, nullptr, true);
+			UGameplayStatics::SpawnSoundAttached(SelectedVO.SoundWave, squadMember->GetRootComponent(), EName(), someVec,
+				(FRotator)FRotator::ZeroRotator, (EAttachLocation::Type)EAttachLocation::KeepRelativeOffset, true, 1.0f, 1.0f, 0.0f,
+				soundAttenuation, nullptr, true);
 
 			break;
 		}

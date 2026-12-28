@@ -93,6 +93,10 @@ struct FOxiCoverQuery
 	/** Radius of the area the area term rewards (cm). 0 means anywhere. */
 	UPROPERTY()
 	float AreaRadius = 0.0f;
+
+	/** Score a spot straight away from the threat loses, scaled by its straight-back term. 0 turns the penalty off. */
+	UPROPERTY()
+	float StraightBackPenalty = 0.0f;
 };
 
 /** Why a cover search rejected a spot. */
@@ -133,7 +137,7 @@ struct FOxiCoverSpotScore
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	EOxiCoverReject Reject = EOxiCoverReject::None;
 
-	/** Weighted sum of the terms. 0 for a rejected spot. */
+	/** Weighted sum of the terms less the query's straight-back penalty. 0 for a rejected spot. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	float Score = 0.0f;
 
@@ -164,6 +168,10 @@ struct FOxiCoverSpotScore
 	/** Best visibility of the threat from the spot's peek points. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	float Peek = 0.0f;
+
+	/** 1 for a spot straight away from the threat as seen from the querier. Falls to 0 at 45 degrees off that line. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
+	float StraightBack = 0.0f;
 
 	/** Navigation path length to the spot. Straight-line distance until the path is checked (cm). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")

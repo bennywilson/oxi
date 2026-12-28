@@ -12,7 +12,6 @@
  */
 UOxiDashAbility::UOxiDashAbility()
 {
-	AbilityType = EOxiAbilityType::Dash;
 	MaxNumCharges = 3;
 	MinCoolDownSec = 1.5f;
 	MaxCoolDownSec = 1.5f;
@@ -57,16 +56,26 @@ EOxiAbilityFailReason UOxiDashAbility::TryDashTo(FVector Location)
 		return EOxiAbilityFailReason::Blocked;
 	}
 
-	const FVector Offset = Location - Owner->GetActorLocation();
-	if (Offset.Size2D() > DashSettings.Distance + 1.0f)
+	if (IsInTeleportRange(Owner->GetActorLocation(), Location) == false)
 	{
 		return EOxiAbilityFailReason::Blocked;
 	}
 
 	PendingLocation = Location;
-	const EOxiAbilityFailReason Result = TryDash(Offset);
+	const EOxiAbilityFailReason Result = TryDash(Location - Owner->GetActorLocation());
 	PendingLocation.Reset();
 	return Result;
+}
+
+/**
+ *
+ */
+bool UOxiDashAbility::IsInTeleportRange(const FVector& From, const FVector& Location) const
+{
+	// Slack on the dash distance for landings planned at full length (cm)
+	constexpr float DistanceTolerance = 1.0f;
+
+	return FVector::Dist2D(From, Location) <= DashSettings.Distance + DistanceTolerance;
 }
 
 /**

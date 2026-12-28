@@ -57,8 +57,14 @@ public:
 	class AOxiWeapon* GetWeapon() const;
 
 	/** Returns true when this enemy's latest move reached its goal. False without an AI controller. */
-	UFUNCTION(BlueprintCallable, Category = "AI")
+	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "AI")
 	bool HasReachedDestination() const;
+
+	/**
+	 * Returns the chance (0 to 1) that this enemy starts a push on an opening: the profile's PushWeight scaled by his squad's posture.
+	 * 1 while oxi.ai.dash forces rushes. 0 without a profile.
+	 */
+	float GetPushChance() const;
 
 	/** Sets this enemy's profile. Null clears it. */
 	void SetProfile(UOxiEnemyProfile* const NewProfile) { Profile = NewProfile; }
@@ -125,6 +131,7 @@ class OXI_API UOxiAIManager : public UGameInstanceSubsystem, public FTickableGam
 public:
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
 
 	void RegisterSquad(class AOxiSquad* const Squad);
 	void UnregisterSquad(AOxiSquad* const Squad);
@@ -137,12 +144,6 @@ public:
 
 	const TArray<AOxiFirstPersonCharacter*> GetPlayerList() const { return PlayerList; }
 
-	UFUNCTION(BlueprintCallable)
-	AOxiCover* FindNearestUnusedCover(const FVector& TestPoint);
-
-	UFUNCTION(BlueprintCallable)
-	void FindCoverWithinRadius(TArray<AOxiCover*>& cover, const FVector& searchCenter, const float radius);
-
 	/**
 	 * Rates every registered cover spot for Query and fills OutScores with one result per spot.
 	 * Returns the index in OutScores of the best spot with a checked navigation path.
@@ -150,29 +151,32 @@ public:
 	 */
 	int32 FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCoverSpotScore>& OutScores) const;
 
-	/** Rates Spot on Cover for Query with every gate and term except the path check. Query must have a querier and a threat. */
-	FOxiCoverSpotScore RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover& Cover, UOxiCoverSpotComponent& Spot) const;
+	/**
+	 * Rates Spot on Cover for Query with every gate and term except the path check. Query must have a querier and a threat.
+	 * Returns a result with a null Spot when Cover or Spot is null.
+	 */
+	FOxiCoverSpotScore RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover* Cover, UOxiCoverSpotComponent* Spot) const;
 
-	/** Gives Shooter a shoot token. Returns true when Shooter holds one, false when oxi.ai.maxshooters others hold them. */
-	bool TryTakeShootToken(const AActor& Shooter);
+	/** Gives Shooter a shoot token. Returns true when Shooter holds one, false when oxi.ai.maxshooters others hold them or Shooter is null. */
+	bool TryTakeShootToken(const AActor* Shooter);
 
-	/** Returns Shooter's shoot token. Does nothing when Shooter holds none. */
-	void ReleaseShootToken(const AActor& Shooter);
+	/** Returns Shooter's shoot token. Does nothing when Shooter holds none or is null. */
+	void ReleaseShootToken(const AActor* Shooter);
 
-	/** Returns true when no other enemy is pushing and Pusher's push cooldown has passed. */
-	bool CanPush(const AActor& Pusher) const;
+	/** Returns true when no other enemy is pushing and Pusher's push cooldown has passed. False for a null Pusher. */
+	bool CanPush(const AActor* Pusher) const;
 
 	/**
 	 * Rolls Weight for Pusher to start a push when CanPush allows one. On success Pusher holds the push and waits Cooldown seconds
 	 * before the next. On a failed roll Pusher waits RetryTime seconds before rolling again. Returns true when the push starts.
 	 */
-	bool TryStartPush(const AActor& Pusher, const float Weight, const float Cooldown, const float RetryTime);
+	bool TryStartPush(const AActor* Pusher, const float Weight, const float Cooldown, const float RetryTime);
 
-	/** Ends Pusher's push. Does nothing when Pusher isn't pushing. */
-	void EndPush(const AActor& Pusher);
+	/** Ends Pusher's push. Does nothing when Pusher isn't pushing or is null. */
+	void EndPush(const AActor* Pusher);
 
 	/** Lets Dasher start a dash chain when none started level-wide within oxi.ai.dashgap seconds. Returns true when granted. */
-	bool TryStartDashChain(const AActor& Dasher);
+	bool TryStartDashChain(const AActor* Dasher);
 
 	TArray<AOxiCover*>& GetCoverList() { return CoverList; }
 
@@ -200,6 +204,9 @@ protected:
 	virtual TStatId GetStatId() const override;
 
 private:
+	/** Frees every shoot, push and dash token when a map loads for this game instance. */
+	void OnPostLoadMap(UWorld* LoadedWorld);
+
 	void DrawDebugInfo();
 
 	void DebugDrawPlayerCells();
