@@ -8,9 +8,11 @@
 #include "AIController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "NavigationSystem.h"
 #include "OxiAIManager.h"
 #include "OxiCover.h"
 #include "OxiDashAbility.h"
+#include "OxiSquad.h"
 #include "OxiWeapon.h"
 #include "StateTreeExecutionContext.h"
 
@@ -60,6 +62,19 @@ namespace
 
 	// Longest walk back to cover after a blocked pop-out return (s)
 	constexpr float PopBackWalkTime = 3.0f;
+
+	// Range of the sideways step to each open strafe point (cm)
+	constexpr float StrafeStepMin = 200.0f;
+	constexpr float StrafeStepMax = 400.0f;
+
+	// Largest step toward or away from the threat per open strafe point (cm)
+	constexpr float StrafeRangeStep = 300.0f;
+
+	// Longest he walks to one open strafe point before picking the next (s)
+	constexpr float StrafePointTime = 1.0f;
+
+	// Chance that the next open strafe point switches sides (0..1)
+	constexpr float StrafeSwitchChance = 0.7f;
 
 	// Longest walk to a cover spot (s)
 	constexpr float MaxMoveToCoverTime = 8.0f;
@@ -162,6 +177,14 @@ namespace
 		Soldier.SetSoldierRunBlend(0.0f);
 	}
 
+	// Sets Soldier's run blend from his sideways share of velocity. Strafing right blends to 1.
+	void UpdateRunBlend(AOxiAICharacter& Soldier)
+	{
+		const FVector Velocity = Soldier.GetVelocity();
+		const float Speed = Velocity.Size2D();
+		Soldier.SetSoldierRunBlend((Speed > UE_KINDA_SMALL_NUMBER) ? (Velocity | Soldier.GetActorRightVector()) / Speed : 0.0f);
+	}
+
 	// Returns true when a visibility trace from Soldier's eye height at Landing reaches Threat's eye height.
 	bool SeesThreatFrom(const AOxiAICharacter& Soldier, const FVector& Landing, const APawn& Threat)
 	{
@@ -171,10 +194,27 @@ namespace
 		return Soldier.GetWorld()->LineTraceTestByChannel(Eye, Threat.GetPawnViewLocation(), ECC_Visibility, Params) == false;
 	}
 
-	// Returns Profile's push weight, or 1 while oxi.ai.dash forces rushes.
-	float PushWeight(const UOxiEnemyProfile& Profile)
+	// Returns Soldier's push weight scaled by his squad's posture (clamped to 1), or 1 while oxi.ai.dash forces rushes.
+	float PushWeight(const AOxiAICharacter& Soldier, const UOxiEnemyProfile& Profile)
 	{
-		return (UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Rush) ? 1.0f : Profile.PushWeight;
+		const bool bForced = UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Rush;
+		return bForced ? 1.0f : FMath::Min(Profile.PushWeight * AOxiSquad::GetPostureScales(Soldier).Push, 1.0f);
+	}
+
+	// Gives Report to Soldier's squad. Does nothing without a squad.
+	void ReportToSquad(AOxiAICharacter& Soldier, const EOxiSquadReport Report)
+	{
+		if (AOxiSquad* const Squad = Soldier.GetSquad())
+		{
+			Squad->Report(Soldier, Report);
+		}
+	}
+
+	// Returns true when the level-wide dash token lets Soldier start a chain.
+	bool TryStartDashChain(AOxiAICharacter& Soldier)
+	{
+		UOxiAIManager* const AIManager = GetOxiAIManager(&Soldier);
+		return AIManager != nullptr && AIManager->TryStartDashChain(Soldier);
 	}
 
 	// Returns the soldier's dash when his profile allows dashing and a charge is ready, or null.
@@ -243,6 +283,10 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 			Query.Settings.PeekWeight = 0.0f;
 			Query.Settings.StickinessWeight = 0.0f;
 		}
+		else if (const AOxiSquad* const Squad = Soldier->GetSquad())
+		{
+			Squad->GetArea(*Soldier, Query.AreaCenter, Query.AreaRadius);
+		}
 		TArray<FOxiCoverSpotScore> Scores;
 		const int32 BestIndex = AIManager->FindCoverSpot(Query, Scores);
 		Best = Scores.IsValidIndex(BestIndex) ? Scores[BestIndex] : FOxiCoverSpotScore();
@@ -300,9 +344,13 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 	Data.bSameCover = bSameCover;
 	const UOxiEnemyProfile& Profile = *Soldier->GetProfile();
 	const float WalkTime = SpotDistance / FMath::Max(Soldier->GetCharacterMovement()->MaxWalkSpeed, 1.0f);
-	const bool bHop = SpotDistance > SideStepDistance && GetReadyDash(*Soldier) != nullptr
-		&& (Data.bFlee || Best.Path < HopPathHiddenShare || WalkTime > Profile.HopMinWalkTime
-			|| UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Hop);
+	const bool bWantsHop = Data.bFlee || Best.Path < HopPathHiddenShare || WalkTime > Profile.HopMinWalkTime
+		|| UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Hop;
+	const bool bHop = SpotDistance > SideStepDistance && GetReadyDash(*Soldier) != nullptr && bWantsHop && TryStartDashChain(*Soldier);
+	if (Data.bFlee)
+	{
+		ReportToSquad(*Soldier, EOxiSquadReport::FallingBack);
+	}
 	if (bHop)
 	{
 		Data.DashLegsLeft = Profile.HopDashLegs;
@@ -564,6 +612,7 @@ EStateTreeRunStatus FOxiReloadTask::EnterState(FStateTreeExecutionContext& Conte
 
 	FaceCoverSpot(*Data.AIController, *Soldier, GetThreat(Data.AIController), HideMaxTurn);
 	Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Reload, false));
+	ReportToSquad(*Soldier, EOxiSquadReport::Reloading);
 	return EStateTreeRunStatus::Running;
 }
 
@@ -591,18 +640,30 @@ EStateTreeRunStatus FOxiReloadTask::Tick(FStateTreeExecutionContext& Context, co
 
 EStateTreeRunStatus FOxiHideTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
 {
-	const FInstanceDataType& Data = Context.GetInstanceData(*this);
+	FInstanceDataType& Data = Context.GetInstanceData(*this);
+	Data.ElapsedTime = 0.0f;
+	Data.Duration = 0.0f;
 	if (AOxiAICharacter* const Soldier = GetSoldier(Data.AIController))
 	{
 		FaceCoverSpot(*Data.AIController, *Soldier, GetThreat(Data.AIController), HideMaxTurn);
 		Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Hide, false));
+		if (const UOxiEnemyProfile* const Profile = Soldier->GetProfile())
+		{
+			const float HideScale = AOxiSquad::GetPostureScales(*Soldier).Hide;
+			Data.Duration = HideScale * FMath::FRandRange(Profile->HideTimeMin, FMath::Max(Profile->HideTimeMin, Profile->HideTimeMax));
+		}
 	}
 	return EStateTreeRunStatus::Running;
 }
 
 EStateTreeRunStatus FOxiHideTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
 {
-	const FInstanceDataType& Data = Context.GetInstanceData(*this);
+	FInstanceDataType& Data = Context.GetInstanceData(*this);
+	Data.ElapsedTime += DeltaTime;
+	if (Data.bTimed && Data.ElapsedTime >= Data.Duration)
+	{
+		return EStateTreeRunStatus::Succeeded;
+	}
 	if (const AOxiAICharacter* const Soldier = GetSoldier(Data.AIController))
 	{
 		FaceCoverSpot(*Data.AIController, *Soldier, GetThreat(Data.AIController), HideMaxTurn);
@@ -629,7 +690,7 @@ EStateTreeRunStatus FOxiRushTask::EnterState(FStateTreeExecutionContext& Context
 		UOxiAIManager* const AIManager = GetOxiAIManager(Data.AIController);
 		const UOxiEnemyProfile* const Profile = Soldier->GetProfile();
 		if (AIManager == nullptr || Profile == nullptr
-			|| AIManager->TryStartPush(*Soldier, PushWeight(*Profile), Profile->PushCooldown, Profile->PushRetryTime) == false)
+			|| AIManager->TryStartPush(*Soldier, PushWeight(*Soldier, *Profile), Profile->PushCooldown, Profile->PushRetryTime) == false)
 		{
 			return EStateTreeRunStatus::Failed;
 		}
@@ -642,9 +703,10 @@ EStateTreeRunStatus FOxiRushTask::EnterState(FStateTreeExecutionContext& Context
 		return EStateTreeRunStatus::Succeeded;
 	}
 
+	ReportToSquad(*Soldier, EOxiSquadReport::Rushing);
 	Data.DashLegsLeft = 0;
 	Data.DashSide = FMath::RandBool() ? 1.0f : -1.0f;
-	if (GetReadyDash(*Soldier) != nullptr)
+	if (GetReadyDash(*Soldier) != nullptr && TryStartDashChain(*Soldier))
 	{
 		Data.DashLegsLeft = Soldier->GetProfile()->RushDashLegs;
 		Data.NextDashTime = Soldier->GetProfile()->DashCueTime;
@@ -856,6 +918,10 @@ EStateTreeRunStatus FOxiPopOutTask::EnterState(FStateTreeExecutionContext& Conte
 		if (UOxiDashPlanner::FindDashLeg(*Soldier, Side * Sign, Length, Threat, DashMinThreatDistance, SideLegMaxTurn, Landing)
 			&& SeesThreatFrom(*Soldier, Landing, *Threat))
 		{
+			if (TryStartDashChain(*Soldier) == false)
+			{
+				return EStateTreeRunStatus::Failed;
+			}
 			Data.Landing = Landing;
 			Soldier->StartDashCue();
 			Data.AIController->SetFocus(Threat, EAIFocusPriority::Gameplay);
@@ -910,4 +976,146 @@ void FOxiPopOutTask::ExitState(FStateTreeExecutionContext& Context, const FState
 	{
 		Soldier->EndDashCue();
 	}
+}
+
+namespace
+{
+	// Picks the next open strafe point for Soldier and starts the walk there. Tries Data.Side first, then the other side.
+	bool StartStrafeMove(FOxiStrafeTaskInstanceData& Data, AOxiAICharacter& Soldier, const APawn& Threat, const UOxiEnemyProfile& Profile)
+	{
+		const UNavigationSystemV1* const NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(Soldier.GetWorld());
+		if (NavSys == nullptr)
+		{
+			return false;
+		}
+
+		const FVector Location = Soldier.GetActorLocation();
+		const FVector ToThreat = (Threat.GetActorLocation() - Location) * FVector(1.0f, 1.0f, 0.0f);
+		const FVector Forward = ToThreat.GetSafeNormal2D();
+		const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+		const float RangeError = ToThreat.Size() - Profile.CoverSettings.PreferredRange;
+		const FVector Radial = Forward * FMath::Clamp(RangeError, -StrafeRangeStep, StrafeRangeStep);
+		if (FMath::FRand() < StrafeSwitchChance)
+		{
+			Data.Side = -Data.Side;
+		}
+
+		for (const float Sign : { Data.Side, -Data.Side })
+		{
+			FVector Target = Location + Right * Sign * FMath::FRandRange(StrafeStepMin, StrafeStepMax) + Radial;
+			const FVector FromAnchor = (Target - Data.Anchor) * FVector(1.0f, 1.0f, 0.0f);
+			if (FromAnchor.Size() > Profile.OpenLeashRadius)
+			{
+				Target = Data.Anchor + FromAnchor.GetSafeNormal() * Profile.OpenLeashRadius;
+			}
+
+			FNavLocation NavTarget;
+			if (NavSys->ProjectPointToNavigation(Target, NavTarget, FVector(100.0f, 100.0f, 200.0f))
+				&& Data.AIController->MoveToLocation(NavTarget.Location, SpotArrivalDistance, false) != EPathFollowingRequestResult::Failed)
+			{
+				Data.Side = Sign;
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+EStateTreeRunStatus FOxiStrafeTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	FInstanceDataType& Data = Context.GetInstanceData(*this);
+	Data.ElapsedTime = 0.0f;
+	Data.NextMoveTime = 0.0f;
+	Data.NextShotTime = 0.0f;
+	Data.Side = FMath::RandBool() ? 1.0f : -1.0f;
+	Data.SavedMaxWalkSpeed = 0.0f;
+	Data.bStarted = false;
+
+	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
+	if (Soldier == nullptr || Soldier->GetProfile() == nullptr)
+	{
+		return EStateTreeRunStatus::Failed;
+	}
+
+	APawn* const Threat = ThreatOf(Data.AIController);
+	if (Threat == nullptr)
+	{
+		Soldier->SetSoldierAnimState(GetPoseAnimState(*Soldier, EPose::Hide, true));
+		return EStateTreeRunStatus::Running;
+	}
+	StartStrafe(Data, *Soldier, *Threat);
+	return EStateTreeRunStatus::Running;
+}
+
+void FOxiStrafeTask::StartStrafe(FInstanceDataType& Data, AOxiAICharacter& Soldier, APawn& Threat)
+{
+	Data.bStarted = true;
+	Data.ElapsedTime = 0.0f;
+	Data.Anchor = Soldier.GetActorLocation();
+	Data.SavedMaxWalkSpeed = Soldier.GetCharacterMovement()->MaxWalkSpeed;
+	Soldier.GetCharacterMovement()->MaxWalkSpeed = Soldier.GetProfile()->StrafeMoveSpeed;
+	Data.AIController->SetFocus(&Threat, EAIFocusPriority::Gameplay);
+	Soldier.SetSoldierRunBlend(0.0f);
+	Soldier.SetSoldierAnimState(EOxiSoldierAnimState::RunStraight);
+}
+
+EStateTreeRunStatus FOxiStrafeTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
+{
+	FInstanceDataType& Data = Context.GetInstanceData(*this);
+	Data.ElapsedTime += DeltaTime;
+
+	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
+	APawn* const Threat = ThreatOf(Data.AIController);
+	const UOxiThreatComponent* const ThreatComp = GetControllerComponent<UOxiThreatComponent>(Data.AIController);
+	AOxiWeapon* const Weapon = (Soldier != nullptr) ? Soldier->GetWeapon() : nullptr;
+	if (ThreatComp == nullptr || Weapon == nullptr || Soldier->GetProfile() == nullptr)
+	{
+		return EStateTreeRunStatus::Failed;
+	}
+	if (Threat == nullptr)
+	{
+		return Data.bStarted ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Running;
+	}
+	if (Data.bStarted == false)
+	{
+		StartStrafe(Data, *Soldier, *Threat);
+	}
+
+	const UOxiEnemyProfile& Profile = *Soldier->GetProfile();
+	if (Data.ElapsedTime >= Profile.OpenStrafeTime || Weapon->GetCurrentAmmoCount() <= 0)
+	{
+		return EStateTreeRunStatus::Succeeded;
+	}
+
+	const bool bIdle = Data.AIController->GetMoveStatus() == EPathFollowingStatus::Idle;
+	if (bIdle || Data.ElapsedTime >= Data.NextMoveTime)
+	{
+		Data.NextMoveTime = Data.ElapsedTime + StrafePointTime;
+		StartStrafeMove(Data, *Soldier, *Threat, Profile);
+	}
+	UpdateRunBlend(*Soldier);
+
+	if (Data.ElapsedTime >= Data.NextShotTime && ThreatComp->GetSnapshot().bHasLineOfSight)
+	{
+		Data.NextShotTime = Data.ElapsedTime + Profile.StrafeShotInterval;
+		FireAtThreat(*Weapon, *ThreatComp, Profile, *Threat);
+	}
+	return EStateTreeRunStatus::Running;
+}
+
+void FOxiStrafeTask::ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	const FInstanceDataType& Data = Context.GetInstanceData(*this);
+	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
+	if (Soldier == nullptr)
+	{
+		return;
+	}
+
+	Data.AIController->StopMovement();
+	if (Data.SavedMaxWalkSpeed > 0.0f)
+	{
+		Soldier->GetCharacterMovement()->MaxWalkSpeed = Data.SavedMaxWalkSpeed;
+	}
+	Soldier->SetSoldierRunBlend(0.0f);
 }

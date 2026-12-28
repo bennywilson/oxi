@@ -150,6 +150,9 @@ public:
 	/** Ends Pusher's push. Does nothing when Pusher isn't pushing. */
 	void EndPush(const AActor& Pusher);
 
+	/** Lets Dasher start a dash chain when none started level-wide within oxi.ai.dashgap seconds. Returns true when granted. */
+	bool TryStartDashChain(const AActor& Dasher);
+
 	TArray<AOxiCover*>& GetCoverList() { return CoverList; }
 
 	uint32 GetNextCoverIndex() const { return NextCoverIndex; }
@@ -162,6 +165,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TArray<AOxiSquad*> SquadList;
+
+	/** World time after which the next dash chain may start (s). */
+	double NextDashChainTime = 0.0;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TArray<AOxiCover*> CoverList;

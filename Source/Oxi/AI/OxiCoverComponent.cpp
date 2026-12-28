@@ -8,6 +8,7 @@
 #include "OxiAIManager.h"
 #include "OxiCharacter.h"
 #include "OxiCover.h"
+#include "OxiSquad.h"
 #include "TimerManager.h"
 
 namespace
@@ -78,6 +79,10 @@ void UOxiCoverComponent::RunCheck()
 	Query.Querier = Enemy;
 	Query.Threat = Snapshot.Threat;
 	Query.Settings = Profile->CoverSettings;
+	if (const AOxiSquad* const Squad = Enemy->GetSquad())
+	{
+		Squad->GetArea(*Enemy, Query.AreaCenter, Query.AreaRadius);
+	}
 
 	const bool bWasCompromised = CurrentScore.Spot != nullptr && CurrentScore.Reject != EOxiCoverReject::None;
 	AOxiCover* const HeldCover = Enemy->GetCurrentCover();
@@ -87,6 +92,10 @@ void UOxiCoverComponent::RunCheck()
 	if (bIsCompromised && bWasCompromised == false)
 	{
 		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Cover_Compromised);
+		if (AOxiSquad* const Squad = Enemy->GetSquad())
+		{
+			Squad->Report(*Enemy, EOxiSquadReport::Flanked);
+		}
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();

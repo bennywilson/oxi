@@ -7,6 +7,7 @@
 #include "AI/OxiThreatComponent.h"
 #include "AIController.h"
 #include "OxiAIManager.h"
+#include "OxiSquad.h"
 #include "OxiWeapon.h"
 #include "StateTreeExecutionContext.h"
 
@@ -24,7 +25,8 @@ namespace
 		const UOxiEnemyProfile* const Profile = Soldier.GetProfile();
 		const UOxiAIManager* const AIManager = GetOxiAIManager(const_cast<AOxiAICharacter*>(&Soldier));
 		const bool bForced = UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Rush;
-		if (Profile == nullptr || AIManager == nullptr || Snapshot.Threat == nullptr || (Profile->PushWeight <= 0.0f && bForced == false))
+		const float Weight = (Profile != nullptr) ? Profile->PushWeight * AOxiSquad::GetPostureScales(Soldier).Push : 0.0f;
+		if (Profile == nullptr || AIManager == nullptr || Snapshot.Threat == nullptr || (Weight <= 0.0f && bForced == false))
 		{
 			return false;
 		}
@@ -104,6 +106,7 @@ float FOxiReactionConsideration::GetScore(FStateTreeExecutionContext& Context) c
 
 	const FOxiThreatSnapshot& Snapshot = ThreatComp->GetSnapshot();
 	const bool bClipEmpty = IsClipEmpty(*Soldier);
+	const FOxiPostureScales Scales = AOxiSquad::GetPostureScales(*Soldier);
 	float RawScore = 0.0f;
 	switch (Reaction)
 	{
@@ -118,11 +121,11 @@ float FOxiReactionConsideration::GetScore(FStateTreeExecutionContext& Context) c
 		break;
 	}
 	case EOxiReaction::Flee:
-		RawScore = Profile->FleeWeight
+		RawScore = Profile->FleeWeight * Scales.Flee
 			* (1.0f + (bClipEmpty ? 2.0f : 0.0f) + 2.0f * (1.0f - Snapshot.HealthFraction) + (Snapshot.bIsAimedAt ? 1.0f : 0.0f));
 		break;
 	case EOxiReaction::Rush:
-		RawScore = Profile->RushWeight * (1.0f + (Snapshot.bIsThreatReloading ? 2.0f : 0.0f) + (1.0f - Snapshot.ThreatHealthFraction)
+		RawScore = Profile->RushWeight * Scales.Rush * (1.0f + (Snapshot.bIsThreatReloading ? 2.0f : 0.0f) + (1.0f - Snapshot.ThreatHealthFraction)
 			+ (Snapshot.ThreatDashChargeLevel < 1.0f ? 1.0f : 0.0f));
 		break;
 	}

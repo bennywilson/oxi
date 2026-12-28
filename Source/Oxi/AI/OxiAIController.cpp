@@ -115,10 +115,14 @@ void AOxiAIController::DrawDebugOverlay() const
 	const FString StatePath = FString::JoinBy(StateTreeComponent->GetActiveStateNames(), TEXT("/"),
 		[](const FName ActiveStateName) { return ActiveStateName.ToString(); });
 	const AOxiSquad* const Squad = OxiCharacter->GetSquad();
+	const FString SquadText = (Squad != nullptr)
+		? FString::Printf(TEXT("%s %s%s"), *Squad->GetActorNameOrLabel(), *UEnum::GetDisplayValueAsText(Squad->GetPosture()).ToString(),
+			Squad->IsCovering(*OxiCharacter) ? TEXT(" covering") : TEXT(""))
+		: FString(TEXT("No squad"));
 	const FString Text = FString::Printf(TEXT("%s\n%s\n%s"),
 		StatePath.IsEmpty() ? TEXT("Not running") : *StatePath,
 		*GetNameSafe(OxiCharacter->GetProfile()),
-		(Squad != nullptr) ? *Squad->GetActorNameOrLabel() : TEXT("No squad"));
+		*SquadText);
 
 	const FVector TextOffset(0.0f, 0.0f, OxiCharacter->GetSimpleCollisionHalfHeight() + DebugOverlayHeightAboveHead);
 	DrawDebugString(GetWorld(), TextOffset, Text, OxiCharacter, FColor::White, 0.0f, true);

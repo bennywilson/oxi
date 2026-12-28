@@ -157,9 +157,22 @@ struct FOxiHideTaskInstanceData
 	/** Controller of the soldier that hides. */
 	UPROPERTY(EditAnywhere, Category = Context)
 	TObjectPtr<AAIController> AIController = nullptr;
+
+	/** Succeeds after a random time between the profile's HideTimeMin and HideTimeMax. */
+	UPROPERTY(EditAnywhere, Category = Parameter)
+	bool bTimed = false;
+
+	/** Time since the state entered (s). */
+	float ElapsedTime = 0.0f;
+
+	/** Time the timed hide holds (s). */
+	float Duration = 0.0f;
 };
 
-/** Holds the hide pose for his cover type, or the open idle pose without cover, turned toward the threat. Runs until the state exits. */
+/**
+ * Holds the hide pose for his cover type, or the open idle pose without cover, turned toward the threat.
+ * Runs until the state exits, or with bTimed succeeds after the profile's hide time.
+ */
 USTRUCT(meta = (DisplayName = "Hide", Category = "Oxi"))
 struct FOxiHideTask : public FStateTreeAITaskBase
 {
@@ -230,6 +243,60 @@ struct FOxiRushTask : public FStateTreeAITaskBase
 private:
 	/** Starts the run at Threat. Returns false without a path. */
 	static bool StartRun(FInstanceDataType& Data, class AOxiAICharacter& Soldier, APawn& Threat);
+};
+
+USTRUCT()
+struct FOxiStrafeTaskInstanceData
+{
+	GENERATED_BODY()
+
+	/** Controller of the soldier that strafes. */
+	UPROPERTY(EditAnywhere, Category = Context)
+	TObjectPtr<AAIController> AIController = nullptr;
+
+	/** Time since the state entered (s). */
+	float ElapsedTime = 0.0f;
+
+	/** Time since the state entered at which he picks the next strafe point (s). */
+	float NextMoveTime = 0.0f;
+
+	/** Time since the state entered at which the next moving shot goes (s). */
+	float NextShotTime = 0.0f;
+
+	/** Center of the leash, where the strafe started. */
+	FVector Anchor = FVector::ZeroVector;
+
+	/** Side of the line to the threat the next strafe point lies on (1 or -1). */
+	float Side = 1.0f;
+
+	/** His movement component's MaxWalkSpeed before strafing (cm/s). 0 until the strafe starts. */
+	float SavedMaxWalkSpeed = 0.0f;
+
+	/** The strafe started. False while he waits for a threat. */
+	bool bStarted = false;
+};
+
+/**
+ * Strafes in the open facing the threat. Holds the open idle pose until there is a threat.
+ * Each point lies 2 to 4 m to a side, nudged toward the profile's preferred range
+ * and kept within the profile's OpenLeashRadius of the start. Picks a new point at least every second and fires
+ * moving shots with line of sight. Succeeds after the profile's OpenStrafeTime or with an empty clip.
+ */
+USTRUCT(meta = (DisplayName = "Strafe", Category = "Oxi"))
+struct FOxiStrafeTask : public FStateTreeAITaskBase
+{
+	GENERATED_BODY()
+
+	using FInstanceDataType = FOxiStrafeTaskInstanceData;
+
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
+	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+
+private:
+	/** Anchors the leash at his location, sets the strafe speed and faces Threat. */
+	static void StartStrafe(FInstanceDataType& Data, class AOxiAICharacter& Soldier, APawn& Threat);
 };
 
 USTRUCT()

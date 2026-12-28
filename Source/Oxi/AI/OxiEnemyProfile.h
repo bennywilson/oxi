@@ -86,6 +86,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float ReloadTime = 2.0f;
 
+	/** Shortest time a timed Hide holds before he peeks (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
+	float HideTimeMin = 1.0f;
+
+	/** Longest time a timed Hide holds before he peeks. Below HideTimeMin acts as HideTimeMin (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
+	float HideTimeMax = 2.0f;
+
 	/** Largest threat distance at which he moves between cover facing the threat and strafing. 0 means he always runs (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.0"))
 	float StrafeMoveDistance = 800.0f;
@@ -101,6 +109,14 @@ public:
 	/** Time between shots while strafing between cover (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.05"))
 	float StrafeShotInterval = 0.5f;
+
+	/** Farthest he strafes in the open from where the strafe started (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.0", Units = "cm"))
+	float OpenLeashRadius = 600.0f;
+
+	/** Time an open strafe runs before he fires a standing burst (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.0"))
+	float OpenStrafeTime = 3.0f;
 
 	/** Uses dash chains for rushes and long cover moves. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")

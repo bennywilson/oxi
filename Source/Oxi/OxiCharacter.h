@@ -85,10 +85,10 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	void SetSquad(const class AOxiSquad* newSquad) { Squad = newSquad; }
+	void SetSquad(class AOxiSquad* newSquad) { Squad = newSquad; }
 
 	/** Returns the squad this character belongs to, or null if it has none. */
-	const AOxiSquad* GetSquad() const { return Squad; }
+	AOxiSquad* GetSquad() const { return Squad; }
 	void SetVOData(const TArray<FOxiVOData>& inVO) { VOData = inVO; }
 
 	TArray<FOxiVOData>& GetVOData() { return VOData; }
@@ -133,7 +133,7 @@ protected:
 	UOxiCoverSpotComponent* CurrentCoverSpot;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	const AOxiSquad* Squad;
+	AOxiSquad* Squad;
 
 	UPROPERTY(Transient, BlueprintReadWrite)
 	TArray<FOxiVOData> VOData;

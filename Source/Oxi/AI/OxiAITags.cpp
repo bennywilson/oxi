@@ -16,6 +16,7 @@ namespace OxiAITags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Threat_Evade, "AI.Threat.Evade", "The enemy rolled an evade after a hit or aim away from cover.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cover_Compromised, "AI.Cover.Compromised", "The enemy's cover spot started failing a cover search gate.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cover_BetterSpot, "AI.Cover.BetterSpot", "A search found a spot that beats the enemy's by the switch margin.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Squad_CoverMe, "AI.Squad.CoverMe", "The squad asked the enemy to fire while a squadmate moves or reloads.");
 
 	void SendEvent(const AActor& Owner, const FGameplayTag& Tag)
 	{

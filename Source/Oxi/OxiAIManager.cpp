@@ -17,6 +17,7 @@
 #include "Rendering/OxiOutlineSubsystem.h"
 #include "Sound/SoundBase.h"
 #include "UObject/UnrealType.h"
+#include "VisualLogger/VisualLogger.h"
 
 DEFINE_LOG_CATEGORY(LogOxiAI);
 
@@ -46,6 +47,11 @@ TAutoConsoleVariable<int32> CVarMaxShooters(
 	TEXT("Most enemies that fire bursts at once. Reactions and shots on the move ignore the limit."),
 	ECVF_Cheat
 );
+
+TAutoConsoleVariable<float> CVarDashGap(
+	TEXT("oxi.ai.dashgap"),
+	1.5f,
+	TEXT("Shortest time between two enemy dash chains level-wide (s)."));
 
 TAutoConsoleVariable<int32> CVarEnableAI(
 	TEXT("oxi.enableai"),
@@ -434,6 +440,19 @@ bool UOxiAIManager::TryTakeShootToken(const AActor& Shooter)
 		return false;
 	}
 	ShootTokenHolders.Add(&Shooter);
+	UE_VLOG_UELOG(&Shooter, LogOxiAI, Verbose, TEXT("%s takes a shoot token"), *Shooter.GetName());
+	return true;
+}
+
+bool UOxiAIManager::TryStartDashChain(const AActor& Dasher)
+{
+	const double Now = Dasher.GetWorld()->GetTimeSeconds();
+	if (Now < NextDashChainTime)
+	{
+		return false;
+	}
+	NextDashChainTime = Now + CVarDashGap.GetValueOnGameThread();
+	UE_VLOG_UELOG(&Dasher, LogOxiAI, Verbose, TEXT("%s takes the dash token"), *Dasher.GetName());
 	return true;
 }
 
@@ -466,6 +485,7 @@ bool UOxiAIManager::TryStartPush(const AActor& InPusher, const float Weight, con
 
 	Pusher = &InPusher;
 	NextPushTimes.Add(&InPusher, Now + Cooldown);
+	UE_VLOG_UELOG(&InPusher, LogOxiAI, Verbose, TEXT("%s takes the push token"), *InPusher.GetName());
 	return true;
 }
 

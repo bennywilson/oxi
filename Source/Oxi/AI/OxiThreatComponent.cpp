@@ -10,6 +10,7 @@
 #include "OxiAIManager.h"
 #include "OxiCharacter.h"
 #include "OxiCover.h"
+#include "OxiSquad.h"
 #include "OxiDashAbility.h"
 #include "AI/OxiDashPlanner.h"
 #include "TimerManager.h"
@@ -136,6 +137,16 @@ void UOxiThreatComponent::SendReactionEvent(const FGameplayTag& Tag)
 
 	LastReactionTime = Now;
 	OxiAITags::SendEvent(*GetOwner(), Tag);
+	ReportToSquad(EOxiSquadReport::Startled);
+}
+
+void UOxiThreatComponent::ReportToSquad(const EOxiSquadReport Report) const
+{
+	AOxiCharacter* const Character = Cast<AOxiCharacter>(Enemy);
+	if (AOxiSquad* const Squad = (Character != nullptr) ? Character->GetSquad() : nullptr)
+	{
+		Squad->Report(*Character, Report);
+	}
 }
 
 void UOxiThreatComponent::BindThreatDash(UOxiDashAbility* const NewThreatDash)
@@ -262,7 +273,12 @@ void UOxiThreatComponent::RunChecks()
 	Snapshot.ThreatDashChargeLevel = (ThreatDashAbility != nullptr) ? ThreatDashAbility->GetChargeLevel() : 0.0f;
 
 	const AOxiFirstPersonCharacter* const ThreatPlayer = Cast<AOxiFirstPersonCharacter>(Threat);
+	const bool bWasThreatReloading = Snapshot.bIsThreatReloading;
 	Snapshot.bIsThreatReloading = (ThreatPlayer != nullptr) && ThreatPlayer->IsReloading();
+	if (Snapshot.bIsThreatReloading && bWasThreatReloading == false && Snapshot.bHasLineOfSight)
+	{
+		ReportToSquad(EOxiSquadReport::ThreatReloading);
+	}
 
 	Snapshot.ThreatDashEndLocation = LastThreatDashEndLocation;
 	Snapshot.TimeSinceThreatDash = (LastThreatDashTime >= 0.0) ? static_cast<float>(Now - LastThreatDashTime) : -1.0f;

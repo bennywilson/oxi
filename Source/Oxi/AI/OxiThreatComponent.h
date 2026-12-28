@@ -9,6 +9,7 @@
 
 class UOxiDashAbility;
 class UOxiEnemyProfile;
+enum class EOxiSquadReport : uint8;
 struct FGameplayTag;
 
 /** What an enemy knows about its threat. UOxiThreatComponent refreshes it every check. */
@@ -178,8 +179,11 @@ private:
 	/** World time of the latest evade event (s). Negative before the first. */
 	double LastEvadeTime = -1.0;
 
-	/** Sends Tag unless a reaction event went out within the profile's ReactionCooldown. */
+	/** Sends Tag unless a reaction event went out within the profile's ReactionCooldown. Reports Startled to the squad when sent. */
 	void SendReactionEvent(const FGameplayTag& Tag);
+
+	/** Gives Report to the enemy's squad. Does nothing without a squad. */
+	void ReportToSquad(const EOxiSquadReport Report) const;
 
 	/**
 	 * Sends AI.Threat.Evade on a roll of the profile's EvadeChance. Skips it within the profile's EvadeCooldown,
