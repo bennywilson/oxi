@@ -49,6 +49,29 @@ EOxiAbilityFailReason UOxiDashAbility::TryDash(FVector Direction)
 /**
  *
  */
+EOxiAbilityFailReason UOxiDashAbility::TryDashTo(FVector Location)
+{
+	const ACharacter* const Owner = Cast<ACharacter>(GetOwner());
+	if (Owner == nullptr || Owner->IsPlayerControlled())
+	{
+		return EOxiAbilityFailReason::Blocked;
+	}
+
+	const FVector Offset = Location - Owner->GetActorLocation();
+	if (Offset.Size2D() > DashSettings.Distance + 1.0f)
+	{
+		return EOxiAbilityFailReason::Blocked;
+	}
+
+	PendingLocation = Location;
+	const EOxiAbilityFailReason Result = TryDash(Offset);
+	PendingLocation.Reset();
+	return Result;
+}
+
+/**
+ *
+ */
 EOxiAbilityFailReason UOxiDashAbility::NativeCanStartAbility() const
 {
 	if (PendingDirection.IsZero() || GetOwnerMovement() == nullptr)
@@ -57,7 +80,7 @@ EOxiAbilityFailReason UOxiDashAbility::NativeCanStartAbility() const
 	}
 
 	const ACharacter* const Owner = CastChecked<ACharacter>(GetOwner());
-	if (!Owner->IsPlayerControlled())
+	if (!Owner->IsPlayerControlled() && !PendingLocation.IsSet())
 	{
 		FVector TeleportSpot = Owner->GetActorLocation() + PendingDirection * DashSettings.Distance;
 		if (!GetWorld()->FindTeleportSpot(Owner, TeleportSpot, Owner->GetActorRotation()))
@@ -84,7 +107,7 @@ void UOxiDashAbility::NativeStartAbility()
 	const FVector Direction = PendingDirection;
 	const float Duration = FMath::Max(DashSettings.Duration, 0.01f);
 	const FVector StartLocation = Owner->GetActorLocation();
-	const FVector TargetEndLocation = StartLocation + Direction * DashSettings.Distance;
+	const FVector TargetEndLocation = PendingLocation.IsSet() ? PendingLocation.GetValue() : StartLocation + Direction * DashSettings.Distance;
 
 	if (Owner->IsPlayerControlled())
 	{
@@ -99,7 +122,7 @@ void UOxiDashAbility::NativeStartAbility()
 
 		UOxiOutlineLibrary::StartScreenSmear(Cast<APlayerController>(Owner->GetController()), Duration);
 	}
-	else if (Owner->TeleportTo(TargetEndLocation, Owner->GetActorRotation()))
+	else if (Owner->TeleportTo(TargetEndLocation, Owner->GetActorRotation(), false, PendingLocation.IsSet()))
 	{
 		UOxiOutlineLibrary::StartOutlineSmear(Owner, StartLocation, Duration);
 	}

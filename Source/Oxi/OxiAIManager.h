@@ -72,9 +72,21 @@ public:
 	 */
 	void SetSoldierRunBlend(const float NewRunBlend);
 
+	/** Plays the profile's dash cue sound and outlines him with the profile's cue style until EndDashCue. Does nothing while a cue runs. */
+	void StartDashCue();
+
+	/** Restores the outline StartDashCue replaced. Does nothing without a running cue. */
+	void EndDashCue();
+
 private:
 	/** Logs an error if the AnimBP's AnimState enum doesn't match EOxiSoldierAnimState by value and name. */
 	void LogSoldierAnimStateMismatch() const;
+
+	/** Outlined components and their stencil values before the dash cue. Empty without a running cue. */
+	TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, int32>> DashCueSavedStencils;
+
+	/** A dash cue is running. */
+	bool bDashCueActive = false;
 
 	/** Behavior and tuning for this enemy. */
 	UPROPERTY(EditAnywhere, Category = "AI")

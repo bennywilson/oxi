@@ -8,6 +8,8 @@
 #include "StateTreeReference.h"
 #include "OxiEnemyProfile.generated.h"
 
+class USoundBase;
+
 /** Behavior and tuning for one enemy type. */
 UCLASS(BlueprintType)
 class OXI_API UOxiEnemyProfile : public UDataAsset
@@ -99,6 +101,58 @@ public:
 	/** Time between shots while strafing between cover (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.05"))
 	float StrafeShotInterval = 0.5f;
+
+	/** Uses dash chains for rushes and long cover moves. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
+	bool bCanDash = true;
+
+	/** Time he holds still before the first leg of a dash chain (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0"))
+	float DashCueTime = 0.2f;
+
+	/** Sound played at him when a dash cue starts. Null plays none. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
+	TObjectPtr<USoundBase> DashCueSound;
+
+	/** Outline palette style he wears during a dash cue. None, or a name the palette lacks, keeps his outline. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
+	FName DashCueOutlineStyle = TEXT("EnemyCue");
+
+	/** Time between legs of a dash chain (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.05"))
+	float DashLegGap = 0.3f;
+
+	/** Most legs in a rush chain. The last leg lands point blank when it reaches the threat. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "1"))
+	int32 RushDashLegs = 3;
+
+	/** Angle between a rush leg and the line to the threat. Legs alternate sides (degrees). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", ClampMax = "80.0"))
+	float RushLegAngle = 35.0f;
+
+	/** Walk time to a cover spot above which he dashes part of the way. A path the threat sees dashes at any length (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0"))
+	float HopMinWalkTime = 2.5f;
+
+	/** Most legs he dashes toward a cover spot before walking the rest. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "1"))
+	int32 HopDashLegs = 2;
+
+	/** Chance that he dashes sideways when hit or aimed at away from cover (0 never, 1 always). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float EvadeChance = 0.3f;
+
+	/** Shortest time between two evades (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0"))
+	float EvadeCooldown = 5.0f;
+
+	/** Chance that he dashes out of cover to fire instead of peeking (0 never, 1 always). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float PopOutChance = 0.3f;
+
+	/** Length of the dash out of cover to fire (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0", Units = "cm"))
+	float PopOutDistance = 250.0f;
 
 	/** Chance that he charges on each push opening (0 never, 1 always). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Push", meta = (ClampMin = "0.0", ClampMax = "1.0"))

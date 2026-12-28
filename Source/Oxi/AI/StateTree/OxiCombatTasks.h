@@ -39,12 +39,22 @@ struct FOxiMoveToCoverTaskInstanceData
 
 	/** His movement component's MaxWalkSpeed before strafing (cm/s). */
 	float SavedMaxWalkSpeed = 0.0f;
+
+	/** The target spot is on the cover he held when the state entered. */
+	bool bSameCover = false;
+
+	/** Dash legs left before he walks the rest. 0 once walking. */
+	int32 DashLegsLeft = 0;
+
+	/** Time since the state entered at which the next dash leg goes (s). */
+	float NextDashTime = 0.0f;
 };
 
 /**
  * Reserves a cover spot and walks the soldier to it. Takes the cover component's best spot, or with bFlee a fresh search for
  * the spot that hides him best. A spot on his own cover within side step range he reaches by strafing while facing the threat.
  * With the threat within the profile's StrafeMoveDistance he strafes facing the threat and fires as he goes.
+ * When the walk would take longer than the profile's HopMinWalkTime or cross the threat's view, he dashes part of the way first.
  * Succeeds on arrival in the hide pose. Fails without a spot, a reservation or a path.
  */
 USTRUCT(meta = (DisplayName = "Move To Cover", Category = "Oxi"))
@@ -58,6 +68,10 @@ struct FOxiMoveToCoverTask : public FStateTreeAITaskBase
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
 	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
 	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+
+private:
+	/** Starts the walk to SpotLocation, strafing facing Threat when in range. Releases his cover and returns false without a path. */
+	static bool StartWalkToSpot(FInstanceDataType& Data, class AOxiAICharacter& Soldier, APawn* const Threat, const FVector& SpotLocation);
 };
 
 USTRUCT()
@@ -93,6 +107,7 @@ struct FOxiFireBurstTaskInstanceData
 /**
  * Faces the threat, raises the weapon and fires the profile's burst at where the threat was the profile's aim lag ago.
  * From cover he fires over or around it. He needs line of sight, or from cover a peek point that sees the threat.
+ * He counts as in cover within 75 cm of his held spot.
  * Succeeds after the burst or when the clip runs dry. Fails without a weapon, ammo, a view of the threat or a needed shoot token.
  */
 USTRUCT(meta = (DisplayName = "Fire Burst", Category = "Oxi"))
@@ -183,10 +198,21 @@ struct FOxiRushTaskInstanceData
 
 	/** Holds the squad push this rush. */
 	bool bHoldsPush = false;
+
+	/** Dash legs left in the rush chain. 0 once running. */
+	int32 DashLegsLeft = 0;
+
+	/** Time since the state entered at which the next dash leg goes (s). */
+	float NextDashTime = 0.0f;
+
+	/** Side of the line to the threat the next leg turns to (1 or -1). */
+	float DashSide = 1.0f;
 };
 
 /**
- * Leaves cover and runs at the threat. Succeeds within StopDistance of it, when the run stops, or after MaxTime.
+ * Leaves cover and closes on the threat. With the profile's bCanDash and a dash charge he holds still for the profile's cue time,
+ * then dashes legs that zig-zag in. He runs when a leg finds no clear landing or the chain ends short.
+ * Succeeds within StopDistance of the threat, when the run stops, or after MaxTime.
  * Fails without a threat, or with bPush when the push roll or token fails.
  */
 USTRUCT(meta = (DisplayName = "Rush", Category = "Oxi"))
@@ -195,6 +221,73 @@ struct FOxiRushTask : public FStateTreeAITaskBase
 	GENERATED_BODY()
 
 	using FInstanceDataType = FOxiRushTaskInstanceData;
+
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
+	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+
+private:
+	/** Starts the run at Threat. Returns false without a path. */
+	static bool StartRun(FInstanceDataType& Data, class AOxiAICharacter& Soldier, APawn& Threat);
+};
+
+USTRUCT()
+struct FOxiEvadeTaskInstanceData
+{
+	GENERATED_BODY()
+
+	/** Controller of the soldier that evades. */
+	UPROPERTY(EditAnywhere, Category = Context)
+	TObjectPtr<AAIController> AIController = nullptr;
+};
+
+/**
+ * Dashes one leg sideways off the threat's aim, to the side with more room. Releases his cover first.
+ * Succeeds once he dashes. Fails without a threat, a dash charge or a clear leg on either side.
+ */
+USTRUCT(meta = (DisplayName = "Evade", Category = "Oxi"))
+struct FOxiEvadeTask : public FStateTreeAITaskBase
+{
+	GENERATED_BODY()
+
+	using FInstanceDataType = FOxiEvadeTaskInstanceData;
+
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+};
+
+USTRUCT()
+struct FOxiPopOutTaskInstanceData
+{
+	GENERATED_BODY()
+
+	/** Controller of the soldier that pops out. */
+	UPROPERTY(EditAnywhere, Category = Context)
+	TObjectPtr<AAIController> AIController = nullptr;
+
+	/** Returns to the held cover spot instead of leaving it. */
+	UPROPERTY(EditAnywhere, Category = Parameter)
+	bool bBack = false;
+
+	/** Time since the state entered (s). */
+	float ElapsedTime = 0.0f;
+
+	/** Landing beside cover the out dash goes to, checked on entry. */
+	FVector Landing = FVector::ZeroVector;
+};
+
+/**
+ * Out: on a roll of the profile's PopOutChance with two dash charges, holds still for the profile's cue time, then dashes
+ * sideways from his held spot to a landing that sees the threat. Keeps the spot. Fails when the roll fails or no side sees the threat.
+ * Back: dashes to his held spot, or walks there when the leg is blocked. Succeeds at the spot in the hide pose.
+ */
+USTRUCT(meta = (DisplayName = "Pop Out", Category = "Oxi"))
+struct FOxiPopOutTask : public FStateTreeAITaskBase
+{
+	GENERATED_BODY()
+
+	using FInstanceDataType = FOxiPopOutTaskInstanceData;
 
 	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;

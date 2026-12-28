@@ -2,6 +2,7 @@
 
 #include "AI/StateTree/OxiCombatConditions.h"
 #include "AI/OxiCoverComponent.h"
+#include "AI/OxiDashPlanner.h"
 #include "AI/OxiEnemyProfile.h"
 #include "AI/OxiThreatComponent.h"
 #include "AIController.h"
@@ -22,13 +23,18 @@ namespace
 	{
 		const UOxiEnemyProfile* const Profile = Soldier.GetProfile();
 		const UOxiAIManager* const AIManager = GetOxiAIManager(const_cast<AOxiAICharacter*>(&Soldier));
-		if (Profile == nullptr || AIManager == nullptr || Snapshot.Threat == nullptr || Profile->PushWeight <= 0.0f)
+		const bool bForced = UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Rush;
+		if (Profile == nullptr || AIManager == nullptr || Snapshot.Threat == nullptr || (Profile->PushWeight <= 0.0f && bForced == false))
 		{
 			return false;
 		}
 		if (Snapshot.Distance > Profile->PushDistance || AIManager->CanPush(Soldier) == false)
 		{
 			return false;
+		}
+		if (bForced)
+		{
+			return true;
 		}
 		return Snapshot.bIsThreatReloading || Snapshot.ThreatDashChargeLevel < 1.0f
 			|| Snapshot.ThreatHealthFraction <= Profile->PushHealthFraction || Snapshot.TimeSinceAimedAt >= Profile->PushUnaimedTime;

@@ -45,6 +45,13 @@ public:
 	UFUNCTION(BlueprintCallable)
 	EOxiAbilityFailReason TryDash(FVector Direction);
 
+	/**
+	 * Teleports a non-player owner's capsule center to Location with no adjustment. The caller checks Location first.
+	 * Returns Blocked for player-controlled owners, for a Location with no horizontal offset, or one farther than the dash Distance.
+	 */
+	UFUNCTION(BlueprintCallable)
+	EOxiAbilityFailReason TryDashTo(FVector Location);
+
 	/** Replaces the dash's numbers, for upgrades. Takes effect on the next dash. */
 	UFUNCTION(BlueprintCallable)
 	void SetDashSettings(const FOxiDashSettings& NewSettings) { DashSettings = NewSettings; }
@@ -69,5 +76,8 @@ private:
 	UCharacterMovementComponent* GetOwnerMovement() const;
 
 	FVector PendingDirection = FVector::ZeroVector;
+
+	/** Exact landing of the dash TryDashTo starts. Unset for TryDash. */
+	TOptional<FVector> PendingLocation;
 	uint16 RootMotionSourceID = 0;
 };

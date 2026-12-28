@@ -38,6 +38,9 @@ public:
 	/** Returns true when the best spot beats the held spot by the switch margin, or the held spot fails a gate, or the enemy holds none. */
 	bool HasBetterSpot() const { return bHasBetterSpot; }
 
+	/** Clears the better-spot flag until the next check. */
+	void ClearBetterSpot() { bHasBetterSpot = false; }
+
 	/** Returns every spot's result from the latest search. */
 	const TArray<FOxiCoverSpotScore>& GetSearchScores() const { return SearchScores; }
 

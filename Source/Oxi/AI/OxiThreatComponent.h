@@ -175,8 +175,17 @@ private:
 	/** World time the threat last aimed at the enemy, or of the first check (s). Negative before the first check. */
 	double LastAimedTime = -1.0;
 
+	/** World time of the latest evade event (s). Negative before the first. */
+	double LastEvadeTime = -1.0;
+
 	/** Sends Tag unless a reaction event went out within the profile's ReactionCooldown. */
 	void SendReactionEvent(const FGameplayTag& Tag);
+
+	/**
+	 * Sends AI.Threat.Evade on a roll of the profile's EvadeChance. Skips it within the profile's EvadeCooldown,
+	 * near the enemy's held cover spot, or without a dash charge.
+	 */
+	void TrySendEvade();
 
 	/** Where the threat's latest dash ends, ignoring collision (world space). */
 	FVector LastThreatDashEndLocation = FVector::ZeroVector;

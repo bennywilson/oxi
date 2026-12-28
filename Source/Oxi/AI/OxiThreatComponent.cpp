@@ -9,7 +9,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "OxiAIManager.h"
 #include "OxiCharacter.h"
+#include "OxiCover.h"
 #include "OxiDashAbility.h"
+#include "AI/OxiDashPlanner.h"
 #include "TimerManager.h"
 #include "VisualLogger/VisualLogger.h"
 
@@ -78,6 +80,35 @@ void UOxiThreatComponent::OnEnemyTakeDamage(AActor* DamagedActor, FOxiDamageInfo
 	if (bWasJustHit == false)
 	{
 		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_Hit);
+		TrySendEvade();
+	}
+}
+
+void UOxiThreatComponent::TrySendEvade()
+{
+	// Distance from a held cover spot within which he counts as in cover (cm)
+	constexpr float InCoverDistance = 75.0f;
+
+	const AOxiAICharacter* const Soldier = Cast<AOxiAICharacter>(Enemy);
+	const UOxiDashAbility* const Dash = (Soldier != nullptr) ? Soldier->FindComponentByClass<UOxiDashAbility>() : nullptr;
+	const double Now = GetWorld()->GetTimeSeconds();
+	const EOxiForcedDash Forced = UOxiDashPlanner::GetForcedDash();
+	if (Profile == nullptr || Dash == nullptr || Profile->bCanDash == false || Forced == EOxiForcedDash::Off || Dash->GetChargeLevel() < 1.0f
+		|| (LastEvadeTime >= 0.0 && Now - LastEvadeTime < Profile->EvadeCooldown))
+	{
+		return;
+	}
+
+	const UOxiCoverSpotComponent* const Spot = Soldier->GetCurrentCoverSpot();
+	if (Spot != nullptr && FVector::Dist2D(Spot->GetComponentLocation(), Soldier->GetActorLocation()) <= InCoverDistance)
+	{
+		return;
+	}
+
+	if (Forced == EOxiForcedDash::Evade || FMath::FRand() < Profile->EvadeChance)
+	{
+		LastEvadeTime = Now;
+		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_Evade);
 	}
 }
 
@@ -247,5 +278,6 @@ void UOxiThreatComponent::RunChecks()
 	if (Snapshot.bIsAimedAt && bWasAimedAt == false)
 	{
 		OxiAITags::SendEvent(*GetOwner(), OxiAITags::Threat_Aimed);
+		TrySendEvade();
 	}
 }

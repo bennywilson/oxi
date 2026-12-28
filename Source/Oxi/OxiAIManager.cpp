@@ -14,6 +14,8 @@
 #include "Navigation/PathFollowingComponent.h"
 #include "NavigationSystem.h"
 #include "OxiWeapon.h"
+#include "Rendering/OxiOutlineSubsystem.h"
+#include "Sound/SoundBase.h"
 #include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY(LogOxiAI);
@@ -556,6 +558,55 @@ bool AOxiAICharacter::HasReachedDestination() const
 	const AAIController* const AIController = Cast<AAIController>(GetController());
 	const UPathFollowingComponent* const PathComponent = (AIController != nullptr) ? AIController->GetPathFollowingComponent() : nullptr;
 	return PathComponent != nullptr && PathComponent->DidMoveReachGoal();
+}
+
+/**
+ *
+ */
+void AOxiAICharacter::StartDashCue()
+{
+	if (bDashCueActive || Profile == nullptr)
+	{
+		return;
+	}
+
+	bDashCueActive = true;
+	if (Profile->DashCueSound != nullptr)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Profile->DashCueSound, GetActorLocation());
+	}
+
+	if (Profile->DashCueOutlineStyle.IsNone())
+	{
+		return;
+	}
+	ForEachComponent<UPrimitiveComponent>(false, [this](UPrimitiveComponent* const Component)
+	{
+		if (Component->bRenderCustomDepth)
+		{
+			const int32 SavedStencil = Component->CustomDepthStencilValue;
+			if (UOxiOutlineLibrary::SetOutlineStyle(Component, Profile->DashCueOutlineStyle))
+			{
+				DashCueSavedStencils.Emplace(Component, SavedStencil);
+			}
+		}
+	});
+}
+
+/**
+ *
+ */
+void AOxiAICharacter::EndDashCue()
+{
+	for (const TPair<TWeakObjectPtr<UPrimitiveComponent>, int32>& Saved : DashCueSavedStencils)
+	{
+		if (UPrimitiveComponent* const Component = Saved.Key.Get())
+		{
+			Component->SetCustomDepthStencilValue(Saved.Value);
+		}
+	}
+	DashCueSavedStencils.Reset();
+	bDashCueActive = false;
 }
 
 /**

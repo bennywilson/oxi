@@ -13,6 +13,7 @@ namespace OxiAITags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Threat_Aimed, "AI.Threat.Aimed", "The threat held its aim on the enemy for the profile's aimed time.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Threat_Hit, "AI.Threat.Hit", "The enemy took damage after none for the profile's just-hit time.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Threat_DashLanding, "AI.Threat.DashLanding", "The threat started a dash that ends near the enemy.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Threat_Evade, "AI.Threat.Evade", "The enemy rolled an evade after a hit or aim away from cover.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cover_Compromised, "AI.Cover.Compromised", "The enemy's cover spot started failing a cover search gate.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cover_BetterSpot, "AI.Cover.BetterSpot", "A search found a spot that beats the enemy's by the switch margin.");
 
