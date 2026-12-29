@@ -94,7 +94,7 @@ public:
 	/** Gives Report to this character's squad. Does nothing without a squad. */
 	void ReportToSquad(const EOxiSquadReport Report);
 
-	void SetVOData(const TArray<FOxiVOData>& inVO) { VOData = inVO; }
+	void SetVOData(const TArray<FOxiVOData>& InVO) { VOData = InVO; }
 
 	TArray<FOxiVOData>& GetVOData() { return VOData; }
 

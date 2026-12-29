@@ -797,9 +797,9 @@ uint32 UOxiAIManager::RegisterCover(AOxiCover* const Squad)
 {
 	CoverList.Add(Squad);
 	
-	uint32 coverIdx = NextCoverIndex;
+	uint32 CoverIdx = NextCoverIndex;
 	NextCoverIndex++;
-	return coverIdx;
+	return CoverIdx;
 }
 
 /**
@@ -879,20 +879,20 @@ void UOxiAIManager::DebugDrawPlayerCells()
 	}
 
 	// Draw Player Cells
-	const FVector basePos = PlayerList[0]->GetActorLocation();
-	const int xIdx = ((int)basePos.X);
-	const int yIdx = ((int)basePos.Y);
+	const FVector BasePos = PlayerList[0]->GetActorLocation();
+	const int XIdx = ((int)BasePos.X);
+	const int YIdx = ((int)BasePos.Y);
 
-	const float startOffset = -((VisCellWidth * HalfVisCellsAcross) - (VisCellWidth * 0.5f));
+	const float StartOffset = -((VisCellWidth * HalfVisCellsAcross) - (VisCellWidth * 0.5f));
 	
 	for (int y = 0; y < VisCellsAcross; y++)
 	{
-		const float yPos = basePos.Y + startOffset + (y * VisCellWidth);
+		const float YPos = BasePos.Y + StartOffset + (y * VisCellWidth);
 		for (int x = 0; x < VisCellsAcross; x++)
 		{
-			const float xPos = basePos.X + startOffset + (x * VisCellWidth);
+			const float XPos = BasePos.X + StartOffset + (x * VisCellWidth);
 
-			DrawDebugBox(GetWorld(), FVector(xPos, yPos, basePos.Z), FVector(HalfVisCellWidth, HalfVisCellWidth, 0), FColor::Green, false, -1.0f, 0, 0.35f);
+			DrawDebugBox(GetWorld(), FVector(XPos, YPos, BasePos.Z), FVector(HalfVisCellWidth, HalfVisCellWidth, 0), FColor::Green, false, -1.0f, 0, 0.35f);
 		}
 	}
 }

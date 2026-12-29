@@ -16,8 +16,8 @@ namespace
 	// Time between brain updates (s)
 	constexpr double BrainInterval = 0.5;
 
-	// Time a member's death keeps the squad cautious (s)
-	constexpr double LossMemory = 10.0;
+	// Time a casualty keeps the squad cautious (s)
+	constexpr double CasualtyMemory = 10.0;
 
 	// Threat health at or below which the squad turns aggressive (0..1)
 	constexpr float AggressiveThreatHealth = 0.4f;
@@ -104,6 +104,7 @@ void AOxiSquad::AddSquadMember(AOxiCharacter* const SquadMemberToAdd)
 	}
 	if (NewThreatComp->IsAlerted())
 	{
+		// Alert squadmates if the new member is on alert
 		AlertSquadmates(SquadMemberToAdd);
 		return;
 	}
@@ -112,6 +113,7 @@ void AOxiSquad::AddSquadMember(AOxiCharacter* const SquadMemberToAdd)
 		const UOxiThreatComponent* const OtherThreatComp = FindThreatComponent(Other);
 		if (Other != SquadMemberToAdd && OtherThreatComp != nullptr && OtherThreatComp->IsAlerted() && IsMemberAlive(Other))
 		{
+			// Alert new squad member of an active alert
 			const AOxiAICharacter* const NewAIMember = Cast<AOxiAICharacter>(SquadMemberToAdd);
 			NewThreatComp->AlertAfter((NewAIMember != nullptr) ? NewAIMember->GetAlertDelay() : 0.0f);
 			return;
@@ -165,12 +167,7 @@ void AOxiSquad::BeginPlay()
 void AOxiSquad::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Super::EndPlay(EndPlayReason);
-
-/*	for (int i = 0; i < CurrentSquadMembers.Num(); i++)
-	{
-		GWorld->DestroyActor(CurrentSquadMembers[i]);
-	}
-*/
+	
 	CurrentSquadMembers.Empty();
 
 	UOxiAIManager* AIMgr = GetOxiAIManager(this);
@@ -205,9 +202,6 @@ void AOxiSquad::Tick(float DeltaTime)
  */
 void AOxiSquad::UpdateBrain()
 {
-	const double Now = GetWorld()->GetTimeSeconds();
-	LossTimes.RemoveAll([Now](const double LossTime) { return Now - LossTime > LossMemory; });
-
 	const int32 Total = CurrentSquadMembers.Num();
 	if (Total == 0)
 	{
@@ -218,13 +212,14 @@ void AOxiSquad::UpdateBrain()
 	const UOxiDamageComponent* const ThreatDamage = (Threat != nullptr) ? Threat->FindComponentByClass<UOxiDamageComponent>() : nullptr;
 	const float ThreatHealth = (ThreatDamage != nullptr) ? ThreatDamage->GetHealthFraction() : 1.0f;
 	const float AliveShare = static_cast<float>(GetNumLivingSquadMembers()) / static_cast<float>(Total);
+	const bool bRecentCasualty = LastCasualtyTime.IsSet() && GetWorld()->GetTimeSeconds() - LastCasualtyTime.GetValue() <= CasualtyMemory;
 
 	EOxiSquadPosture NewPosture = EOxiSquadPosture::Steady;
 	if (ThreatHealth <= AggressiveThreatHealth)
 	{
 		NewPosture = EOxiSquadPosture::Aggressive;
 	}
-	else if (AliveShare <= CautiousAliveShare || LossTimes.Num() > 0)
+	else if (AliveShare <= CautiousAliveShare || bRecentCasualty)
 	{
 		NewPosture = EOxiSquadPosture::Cautious;
 	}
@@ -242,20 +237,22 @@ void AOxiSquad::UpdateBrain()
 }
 
 /**
- *
+ * Spreads the living members on an arc facing the threat, one area per member.
  */
 void AOxiSquad::UpdateAreas(const AActor* Threat)
 {
 	const FVector ThreatLocation = Threat->GetActorLocation();
+
+	// Bearing of each living member from the threat (degrees)
 	TArray<TPair<float, const AOxiCharacter*>> Bearings;
 	FVector BearingSum = FVector::ZeroVector;
 	for (const AOxiCharacter* const Member : CurrentSquadMembers)
 	{
 		if (IsMemberAlive(Member))
 		{
-			const FVector Away = (Member->GetActorLocation() - ThreatLocation).GetSafeNormal2D();
-			BearingSum += Away;
-			Bearings.Emplace(FMath::RadiansToDegrees(FMath::Atan2(Away.Y, Away.X)), Member);
+			const FVector FromThreat = (Member->GetActorLocation() - ThreatLocation).GetSafeNormal2D();
+			BearingSum += FromThreat;
+			Bearings.Emplace(FMath::RadiansToDegrees(FMath::Atan2(FromThreat.Y, FromThreat.X)), Member);
 		}
 	}
 
@@ -265,12 +262,16 @@ void AOxiSquad::UpdateAreas(const AActor* Threat)
 		return;
 	}
 
+	// The arc centers on the squad's average bearing. Bearings that cancel out fall back to the first member's bearing.
 	const float BaseAngle = BearingSum.IsNearlyZero() ? Bearings[0].Key : FMath::RadiansToDegrees(FMath::Atan2(BearingSum.Y, BearingSum.X));
+
+	// Members are sorted by angle from BaseAngle so each takes the slot on its own side and no two members swap sides.
 	Bearings.Sort([BaseAngle](const TPair<float, const AOxiCharacter*>& A, const TPair<float, const AOxiCharacter*>& B)
 	{
 		return FMath::FindDeltaAngleDegrees(BaseAngle, A.Key) < FMath::FindDeltaAngleDegrees(BaseAngle, B.Key);
 	});
 
+	// Slots sit AreaSpacingAngle apart and center on BaseAngle. Each area lies at the member's preferred range.
 	const float FirstSlot = -0.5f * static_cast<float>(Bearings.Num() - 1);
 	for (int32 Index = 0; Index < Bearings.Num(); ++Index)
 	{
@@ -372,7 +373,7 @@ void AOxiSquad::Report(AOxiCharacter* Member, const EOxiSquadReport SquadReport)
 		}
 		break;
 	case EOxiSquadReport::Down:
-		LossTimes.Add(GetWorld()->GetTimeSeconds());
+		LastCasualtyTime = GetWorld()->GetTimeSeconds();
 		UpdateBrain();
 		for (AOxiCharacter* const Other : CurrentSquadMembers)
 		{
@@ -470,64 +471,64 @@ int32 AOxiSquad::GetNumLivingSquadMembers() const
 /**
  *
  */
-bool AOxiSquad::PlaySquadMemberVO(class AOxiAICharacter* const squadMember, EOxiVOType VOType, USoundAttenuation* const soundAttenuation)
+bool AOxiSquad::PlaySquadMemberVO(class AOxiAICharacter* const SquadMember, EOxiVOType VOType, USoundAttenuation* const SoundAttenuation)
 {
-	check(squadMember != nullptr);
+	check(SquadMember != nullptr);
 
 	if (SuppressVO)
 	{
 		return false;
 	}
 
-	TArray<FOxiVOData*> availableVO;
-	TArray<FOxiVOData>& squadVO = squadMember->GetVOData();
-	for (int i = 0; i < squadVO.Num(); i++)
+	TArray<FOxiVOData*> AvailableVO;
+	TArray<FOxiVOData>& SquadVO = SquadMember->GetVOData();
+	for (int i = 0; i < SquadVO.Num(); i++)
 	{
-		if (squadVO[i].VOType == VOType)
+		if (SquadVO[i].VOType == VOType)
 		{
-			availableVO.Add(&squadVO[i]);
+			AvailableVO.Add(&SquadVO[i]);
 		}
 	}
 
-	if (availableVO.Num() == 0)
+	if (AvailableVO.Num() == 0)
 	{
 		return false;
 	}
 
-	const double currentTimeSeconds = GetWorld()->GetTimeSeconds();
-	float delayBetween = 5.0f;
+	const double CurrentTimeSeconds = GetWorld()->GetTimeSeconds();
+	float DelayBetween = 5.0f;
 	if (VOType == EOxiVOType::Hurt)
 	{
-		delayBetween = 3.0f;
+		DelayBetween = 3.0f;
 	}
 
 	for (int i = 0; i < RunningVO.Num(); i++)
 	{
-		if (currentTimeSeconds < RunningVO[i].StartTime + delayBetween)
+		if (CurrentTimeSeconds < RunningVO[i].StartTime + DelayBetween)
 		{
 			return false;
 		}
 	}
 
-	while (availableVO.Num())
+	while (AvailableVO.Num())
 	{
-		const int RandomIndex = FMath::RandRange(0, availableVO.Num() - 1);
-		FOxiVOData& SelectedVO = *availableVO[RandomIndex];
-		availableVO.RemoveAtSwap(RandomIndex);
-		if (SelectedVO.StartTime <= 0.0f || currentTimeSeconds - SelectedVO.StartTime > VORepeatTime)
+		const int RandomIndex = FMath::RandRange(0, AvailableVO.Num() - 1);
+		FOxiVOData& SelectedVO = *AvailableVO[RandomIndex];
+		AvailableVO.RemoveAtSwap(RandomIndex);
+		if (SelectedVO.StartTime <= 0.0f || CurrentTimeSeconds - SelectedVO.StartTime > VORepeatTime)
 		{
-			SelectedVO.StartTime = currentTimeSeconds;
+			SelectedVO.StartTime = CurrentTimeSeconds;
 			RunningVO.Add(SelectedVO);
 
-			FVector someVec(ForceInitToZero);
-			UGameplayStatics::SpawnSoundAttached(SelectedVO.SoundWave, squadMember->GetRootComponent(), EName(), someVec,
+			FVector AttachOffset(ForceInitToZero);
+			UGameplayStatics::SpawnSoundAttached(SelectedVO.SoundWave, SquadMember->GetRootComponent(), EName(), AttachOffset,
 				(FRotator)FRotator::ZeroRotator, (EAttachLocation::Type)EAttachLocation::KeepRelativeOffset, true, 1.0f, 1.0f, 0.0f,
-				soundAttenuation, nullptr, true);
+				SoundAttenuation, nullptr, true);
 
 			break;
 		}
 
-		if (availableVO.Num() == 0)
+		if (AvailableVO.Num() == 0)
 		{
 			return false;
 		}

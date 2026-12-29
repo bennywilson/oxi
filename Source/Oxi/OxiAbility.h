@@ -48,7 +48,7 @@ public:
 	EOxiAbilityFailReason StartAbility();
 
 	UFUNCTION(BlueprintCallable)
-	void StopAbility(const EOxiAbilityStopReason stopReason);
+	void StopAbility(const EOxiAbilityStopReason StopReason);
 
 	/** Returns what StartAbility would return, without starting the ability. */
 	UFUNCTION(BlueprintPure)
@@ -76,7 +76,7 @@ protected:
 	virtual void NativeStartAbility() {}
 
 	/** Called just before the StopAbility_Internal Blueprint event. */
-	virtual void NativeStopAbility(const EOxiAbilityStopReason stopReason) {}
+	virtual void NativeStopAbility(const EOxiAbilityStopReason StopReason) {}
 
 	/** Seconds this use runs before it finishes by itself. 0 or less finishes it right after it starts. */
 	virtual float GetRunDuration() const { return FMath::RandRange(MinDurationSec, MaxDurationSec); }
@@ -88,7 +88,7 @@ protected:
 	void StartAbility_Internal();
 
 	UFUNCTION(BlueprintImplementableEvent)
-	void StopAbility_Internal(const EOxiAbilityStopReason stopReason);
+	void StopAbility_Internal(const EOxiAbilityStopReason StopReason);
 
 	/** Called when a use comes back after the ability had run out. */
 	UFUNCTION(BlueprintImplementableEvent)

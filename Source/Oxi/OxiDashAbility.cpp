@@ -31,7 +31,7 @@ UCharacterMovementComponent* UOxiDashAbility::GetOwnerMovement() const
 /**
  *
  */
-EOxiAbilityFailReason UOxiDashAbility::TryDash(FVector Direction)
+EOxiAbilityFailReason UOxiDashAbility::TryDashInDirection(FVector Direction)
 {
 	Direction.Z = 0.0f;
 	if (!Direction.Normalize())
@@ -48,7 +48,7 @@ EOxiAbilityFailReason UOxiDashAbility::TryDash(FVector Direction)
 /**
  *
  */
-EOxiAbilityFailReason UOxiDashAbility::TryDashTo(FVector Location)
+EOxiAbilityFailReason UOxiDashAbility::TryDashToLocation(FVector Location)
 {
 	const ACharacter* const Owner = Cast<ACharacter>(GetOwner());
 	if (Owner == nullptr || Owner->IsPlayerControlled())
@@ -62,7 +62,7 @@ EOxiAbilityFailReason UOxiDashAbility::TryDashTo(FVector Location)
 	}
 
 	PendingLocation = Location;
-	const EOxiAbilityFailReason Result = TryDash(Location - Owner->GetActorLocation());
+	const EOxiAbilityFailReason Result = TryDashInDirection(Location - Owner->GetActorLocation());
 	PendingLocation.Reset();
 	return Result;
 }
@@ -147,7 +147,7 @@ void UOxiDashAbility::NativeStartAbility()
 /**
  *
  */
-void UOxiDashAbility::NativeStopAbility(const EOxiAbilityStopReason stopReason)
+void UOxiDashAbility::NativeStopAbility(const EOxiAbilityStopReason StopReason)
 {
 	// A dash that runs its full time is ended by the movement component itself.
 	if (!HasDurationElapsed() && RootMotionSourceID != (uint16)ERootMotionSourceID::Invalid)

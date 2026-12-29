@@ -44,12 +44,12 @@ class OXI_API UOxiCoverSpotComponent : public UArrowComponent
 	FVector GetLeanLeftFirePoint() const { return LeanLeftWorldFirePoint; }
 	FVector GetLeanRightFirePoint() const { return LeanRightWorldFirePoint; }
 
-	/** Returns the world point a crouching user fires over the cover from. */
+	/** Returns the world point of the over top fire point. */
 	FVector GetOverTopFirePoint() const { return OverTopWorldFirePoint; }
 
-	void SetLeftLeanVisibilityToTarget(const float visibility) { LeftLeanVisibilityToTarget = visibility; }
-	void SetRightLeanVisibilityToTarget(const float visibility) { RightLeanVisibilityToTarget = visibility; }
-	void SetOverTopVisibilityToTarget(const float visibility) { OverTopVisibilityToTarget = visibility; }
+	void SetLeftLeanVisibilityToTarget(const float Visibility) { LeftLeanVisibilityToTarget = Visibility; }
+	void SetRightLeanVisibilityToTarget(const float Visibility) { RightLeanVisibilityToTarget = Visibility; }
+	void SetOverTopVisibilityToTarget(const float Visibility) { OverTopVisibilityToTarget = Visibility; }
 
 	UFUNCTION(BlueprintCallable)
 	float GetLeftLeanVisibilityToTarget() const { return LeftLeanVisibilityToTarget; }
@@ -61,7 +61,7 @@ class OXI_API UOxiCoverSpotComponent : public UArrowComponent
 	UFUNCTION(BlueprintCallable)
 	float GetOverTopVisibilityToTarget() const { return OverTopVisibilityToTarget; }
 
-	/** Returns the best visibility of the target from any of this spot's fire points (0 to 1). */
+	/** Returns the best Visibility of the target from any of this spot's fire points (0 to 1). */
 	float GetPeekVisibilityToTarget() const
 	{
 		return FMath::Max3(LeftLeanVisibilityToTarget, RightLeanVisibilityToTarget, OverTopVisibilityToTarget);
@@ -72,7 +72,7 @@ class OXI_API UOxiCoverSpotComponent : public UArrowComponent
 	/** Returns true while a character holds this spot. A destroyed character frees it. */
 	bool IsTaken() const { return Occupant.IsValid(); }
 
-	/** Returns the character holding this spot, or null when the spot is free. */
+	/** Returns the character holding this spot. */
 	AOxiCharacter* GetOccupant() const { return Occupant.Get(); }
 
 protected:
@@ -123,7 +123,6 @@ public:
 
 	EOxiCoverProtectionLevel GetCoverProtectionLevel() const { return ProtectionLevel;}
 
-	/** Returns true when users crouch behind this cover and fire over it. False when they stand and lean around it. */
 	bool IsCrouchCover() const;
 
 	const TArray<UOxiCoverSpotComponent*>& GetCoverSpots() const { return CoverSpots; }

@@ -83,10 +83,10 @@ float UOxiAbility::GetChargeLevel() const
  */
 EOxiAbilityFailReason UOxiAbility::StartAbility()
 {
-	const EOxiAbilityFailReason failReason = CanStartAbility();
-	if (failReason != EOxiAbilityFailReason::Succeeded)
+	const EOxiAbilityFailReason FailReason = CanStartAbility();
+	if (FailReason != EOxiAbilityFailReason::Succeeded)
 	{
-		return failReason;
+		return FailReason;
 	}
 
 	bIsRunning = true;
@@ -129,7 +129,7 @@ void UOxiAbility::OnDurationFinished()
 /**
  *
  */
-void UOxiAbility::StopAbility(const EOxiAbilityStopReason stopReason)
+void UOxiAbility::StopAbility(const EOxiAbilityStopReason StopReason)
 {
 	if (!bIsRunning)
 	{
@@ -140,8 +140,8 @@ void UOxiAbility::StopAbility(const EOxiAbilityStopReason stopReason)
 	GetWorld()->GetTimerManager().ClearTimer(DurationTimerHandle);
 	NextUseAllowedTimeSec = GetWorld()->GetTimeSeconds() + FMath::Max(SecondsBetweenCharges, 0.0f);
 
-	NativeStopAbility(stopReason);
-	StopAbility_Internal(stopReason);
+	NativeStopAbility(StopReason);
+	StopAbility_Internal(StopReason);
 
 	AbilityStartTimeSec = 0;
 }
@@ -205,6 +205,6 @@ float UOxiAbility::GetNormalizedRunningTime()
 		return bIsRunning ? 1.0f : 0.0f;
 	}
 
-	const float curTime = GetWorld()->GetTimeSeconds();
-	return FMath::Clamp((curTime - AbilityStartTimeSec) / AbilityDurationSec, 0.0f, 1.0f);
+	const float CurTime = GetWorld()->GetTimeSeconds();
+	return FMath::Clamp((CurTime - AbilityStartTimeSec) / AbilityDurationSec, 0.0f, 1.0f);
 }

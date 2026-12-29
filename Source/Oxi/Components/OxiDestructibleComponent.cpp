@@ -82,8 +82,8 @@ bool UOxiDestructibleComponent::InitDestructibleComponent(UStaticMeshComponent* 
 
 	if (DestructibleMeshComponent == nullptr)
 	{
-		static int breakhere = 0;
-		breakhere++;
+		static int BreakHere = 0;
+		BreakHere++;
 	}
 	
 	return true;
@@ -101,15 +101,15 @@ void UOxiDestructibleComponent::TickComponent(float DeltaTime, enum ELevelTick T
 		UMaterialInstanceDynamic* const Mat = Cast<UMaterialInstanceDynamic>(DestructibleMeshComponent->GetMaterial(1));		// TODO: Unhardcode this
 		if (Mat)
 		{
-			const float t = FMath::Clamp((GetWorld()->GetUnpausedTimeSeconds() - SmearStartTime) / SmearLengthSec, 0.0f, 1.0f);
-			Mat->SetScalarParameterValue("SmearStrength", SmearStartStrength * (1.0f - t));
+			const float Alpha = FMath::Clamp((GetWorld()->GetUnpausedTimeSeconds() - SmearStartTime) / SmearLengthSec, 0.0f, 1.0f);
+			Mat->SetScalarParameterValue("SmearStrength", SmearStartStrength * (1.0f - Alpha));
 		}
 
 		if (ExplosionLightComponent != nullptr)
 		{
-			const float t = FMath::Clamp((GetWorld()->GetUnpausedTimeSeconds() - SmearStartTime) / ExplosionLightDurationSec, 0.0f, 1.0f);
-			const float lightMultiplier = 1.0f - t;	// Goes from off, on, off
-			ExplosionLightComponent->SetIntensity(lightMultiplier * ExplosionLightTargetIntensity);
+			const float Alpha = FMath::Clamp((GetWorld()->GetUnpausedTimeSeconds() - SmearStartTime) / ExplosionLightDurationSec, 0.0f, 1.0f);
+			const float LightMultiplier = 1.0f - Alpha;	// Goes from off, on, off
+			ExplosionLightComponent->SetIntensity(LightMultiplier * ExplosionLightTargetIntensity);
 		}
 	}
 }
@@ -168,14 +168,14 @@ float UOxiDestructibleComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
 
 		if (BodyKnockOffFX.Num() > 0)
 		{
-			const int fxIdx = FMath::RandRange(0, BodyKnockOffFX.Num() - 1);
-			auto fxToPlay = BodyKnockOffFX[fxIdx];
-			if (fxToPlay != nullptr)
+			const int FXIdx = FMath::RandRange(0, BodyKnockOffFX.Num() - 1);
+			auto FXToPlay = BodyKnockOffFX[FXIdx];
+			if (FXToPlay != nullptr)
 			{
-				FTransform damageLoc;
-				damageLoc.SetLocation(DamageInfo.DamageLocation);
-				damageLoc.SetRotation(DamageInfo.ImpactNormal.ToOrientationQuat());
-				GetWorld()->SpawnActor(fxToPlay, &damageLoc);
+				FTransform DamageLoc;
+				DamageLoc.SetLocation(DamageInfo.DamageLocation);
+				DamageLoc.SetRotation(DamageInfo.ImpactNormal.ToOrientationQuat());
+				GetWorld()->SpawnActor(FXToPlay, &DamageLoc);
 			}
 		}
 		NumBrokenPieces++;
@@ -309,7 +309,7 @@ float UOxiDestructibleComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
 /**
  *
  */
-void UOxiDestructibleComponent::DisablePhysicsOnBodies(const TArray<int>& BodyList, bool shouldDisable)
+void UOxiDestructibleComponent::DisablePhysicsOnBodies(const TArray<int>& BodyList, bool ShouldEnableResponse)
 {
 	BodiesToSkip = BodyList;
 }

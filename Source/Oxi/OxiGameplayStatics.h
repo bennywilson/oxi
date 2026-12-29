@@ -18,6 +18,6 @@ class OXI_API UOxiGameplayStatics : public UBlueprintFunctionLibrary
 	static void PrintMessageToConsole(const FString& Msg);
 
 	UFUNCTION(BlueprintCallable)
-	static FRotator WeightedMovingAverage(const FRotator& Cur, const FRotator& prev, const float weight);
+	static FRotator WeightedMovingAverage(const FRotator& Cur, const FRotator& Prev, const float Weight);
 
 };

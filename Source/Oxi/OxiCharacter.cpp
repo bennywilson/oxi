@@ -388,11 +388,11 @@ void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickTy
 	UpdateADSSightAlignment(DeltaTime);
 
 	//
-	FRotator rot = this->GetController()->K2_GetActorRotation();
-	rot.Yaw += 0.1;
+	FRotator Rot = this->GetController()->K2_GetActorRotation();
+	Rot.Yaw += 0.1;
 	const FQuat CurActorRot = FQuat(GetActorRotation());
 	const FQuat NewActorRot = FQuat(GetActorRotation() + FRotator(0.0, 1.0, 0.0));
-	this->GetController()->K2_SetActorRotation(rot, false);
+	this->GetController()->K2_SetActorRotation(Rot, false);
 //	FirstPersonCameraComponent->SetWorldRotation(NewActorRot., false, nullptr, ETeleportType::None);
 }
 
@@ -458,7 +458,7 @@ void AOxiFirstPersonCharacter::OnDash(const FInputActionValue& Value)
 		DashDirection = GetLastMovementInputVector();
 	}
 
-	DashAbility->TryDash(DashDirection);
+	DashAbility->TryDashInDirection(DashDirection);
 }
 
 void AOxiFirstPersonCharacter::OnInteraction(const FInputActionValue& Value)
@@ -532,12 +532,12 @@ void AOxiFirstPersonCharacter::OnCharacterDeathEvent(UOxiDamageComponent* Victim
 	if (EnemyKilledVO.Num() > 0)
 	{
 //		const int idx = FMath::Rand() % EnemyKilledVO.Num();
-		static int curIdx = 0;
-		UGameplayStatics::PlaySoundAtLocation(this, EnemyKilledVO[curIdx], FirstPersonCameraComponent->GetComponentToWorld().GetLocation());
-		curIdx++;
-		if (curIdx >= EnemyKilledVO.Num())
+		static int CurIdx = 0;
+		UGameplayStatics::PlaySoundAtLocation(this, EnemyKilledVO[CurIdx], FirstPersonCameraComponent->GetComponentToWorld().GetLocation());
+		CurIdx++;
+		if (CurIdx >= EnemyKilledVO.Num())
 		{
-			curIdx = 0;
+			CurIdx = 0;
 		}
 	}
 }
@@ -810,14 +810,14 @@ void AOxiPlayerController::UpdateAutoAim(const float DT)
 	const FName TargetBones[] = { "Spine_001", "Spine_006" };
 	double ClosestAngle = 99999.0;
 	FVector ClosestBoneVec;
-	static int target = 0;
+	static int Target = 0;
 //	for (auto Bone : TargetBones)
 	{
-		auto Bone = TargetBones[target%2];
+		auto Bone = TargetBones[Target%2];
 
 		if (PrevEnemy != Enemy) {
 			PrevEnemy = Enemy;
-			target++;
+			Target++;
 		}
 		const FVector HitPos = Enemy->GetMesh()->GetBoneLocation(Bone);
 		const FVector EyeToHit = (HitPos - TraceStart).GetSafeNormal();

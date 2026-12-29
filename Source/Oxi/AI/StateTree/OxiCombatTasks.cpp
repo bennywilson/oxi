@@ -240,7 +240,7 @@ namespace
 		Soldier->EndDashCue();
 		Query.Length = FMath::Min(Query.Length, Dash->GetDashSettings().Distance);
 		FVector Landing;
-		return UOxiDashPlanner::FindDashLeg(Soldier, Query, Landing) && Dash->TryDashTo(Landing) == EOxiAbilityFailReason::Succeeded;
+		return UOxiDashPlanner::FindDashLeg(Soldier, Query, Landing) && Dash->TryDashToLocation(Landing) == EOxiAbilityFailReason::Succeeded;
 	}
 
 	// Fires one shot from Weapon at where Threat was the profile's aim lag ago. Spread grows with Threat's sideways speed.
@@ -843,7 +843,7 @@ EStateTreeRunStatus FOxiEvadeTask::EnterState(FStateTreeExecutionContext& Contex
 
 	Soldier->ReleaseCover();
 	Data.AIController->StopMovement();
-	if (Dash->TryDashTo(BestLanding) != EOxiAbilityFailReason::Succeeded)
+	if (Dash->TryDashToLocation(BestLanding) != EOxiAbilityFailReason::Succeeded)
 	{
 		return EStateTreeRunStatus::Failed;
 	}
@@ -883,7 +883,7 @@ EStateTreeRunStatus FOxiPopOutTask::EnterState(FStateTreeExecutionContext& Conte
 		const bool bClear = Dash != nullptr && Reject == EOxiDashLegReject::None;
 		UE_CVLOG_UELOG(bClear == false, Soldier, LogOxiAI, Verbose, TEXT("%s pop back walks: dash %d, leg %s"), *Soldier->GetName(),
 			Dash != nullptr, *UEnum::GetValueAsString(Reject));
-		if (bClear && Dash->TryDashTo(Landing) == EOxiAbilityFailReason::Succeeded)
+		if (bClear && Dash->TryDashToLocation(Landing) == EOxiAbilityFailReason::Succeeded)
 		{
 			FaceCoverSpot(Data.AIController, Soldier, Threat, HideMaxTurn);
 			Soldier->SetSoldierAnimState(GetPoseAnimState(Soldier, EPose::Hide));
@@ -970,7 +970,7 @@ EStateTreeRunStatus FOxiPopOutTask::Tick(FStateTreeExecutionContext& Context, co
 
 	Soldier->EndDashCue();
 	UOxiDashAbility* const Dash = GetReadyDash(Soldier);
-	const bool bDashed = Dash != nullptr && Dash->TryDashTo(Data.Landing) == EOxiAbilityFailReason::Succeeded;
+	const bool bDashed = Dash != nullptr && Dash->TryDashToLocation(Data.Landing) == EOxiAbilityFailReason::Succeeded;
 	return bDashed ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Failed;
 }
 

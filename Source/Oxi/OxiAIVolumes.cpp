@@ -77,8 +77,8 @@ AOxiAISpawnSquadTrigger::AOxiAISpawnSquadTrigger()
  */
 void AOxiAISpawnSquadTrigger::ActorEnteredVolume(AActor* Other)
 {
-	const int enableAI = CVarEnableAI.GetValueOnGameThread();
-	if (enableAI == 0)
+	const int EnableAI = CVarEnableAI.GetValueOnGameThread();
+	if (EnableAI == 0)
 	{
 		return;
 	}

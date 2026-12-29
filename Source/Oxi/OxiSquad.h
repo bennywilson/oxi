@@ -99,7 +99,7 @@ public:
 private:
 	void SquadMemberKilledCB(UOxiDamageComponent* const DamageComp, AActor* const Victim, AActor* const Killer, const EWoundLevel WoundLevel);
 
-	/** Updates the posture from the squad's losses and the threat's health, then reassigns areas. */
+	/** Updates the posture from the squad's casualties and the threat's health, then reassigns areas. */
 	void UpdateBrain();
 
 	/**
@@ -122,8 +122,8 @@ private:
 	/** World time of the next brain update (s). */
 	double NextBrainTime = 0.0;
 
-	/** World times of member deaths (s). */
-	TArray<double> LossTimes;
+	/** World time of the latest casualty (s). Unset before any casualty. */
+	TOptional<double> LastCasualtyTime;
 
 	/** Area center for each member, from the latest brain update. */
 	TMap<TWeakObjectPtr<const AActor>, FVector> AreaCenters;
