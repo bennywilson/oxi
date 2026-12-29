@@ -124,15 +124,15 @@ public:
 
 	/** Time the enemy holds still before the first leg of a dash chain (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.0"))
-	float DashCueTime = 0.2f;
+	float DashTelegraphTime = 0.2f;
 
-	/** Sound played at the enemy when a dash cue starts. Null plays none. */
+	/** Sound played at the enemy when a dash telegraph starts. Null plays none. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
-	TObjectPtr<USoundBase> DashCueSound;
+	TObjectPtr<USoundBase> DashTelegraphSound;
 
-	/** Outline palette style the enemy wears during a dash cue. None, or a name the palette lacks, keeps the current outline. */
+	/** Outline palette style the enemy wears during a dash telegraph. None, or a name the palette lacks, keeps the current outline. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
-	FName DashCueOutlineStyle = TEXT("EnemyCue");
+	FName DashTelegraphOutlineStyle = TEXT("EnemyTelegraph");
 
 	/** Time between legs of a dash chain (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.05"))

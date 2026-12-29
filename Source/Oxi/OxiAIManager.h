@@ -56,7 +56,7 @@ public:
 	/** Returns the first weapon attached to this enemy, or null without one. */
 	class AOxiWeapon* GetWeapon() const;
 
-	/** Returns true when this enemy's latest move reached its goal. False without an AI controller. */
+	/** Returns true when this enemy's latest move reached its goal. */
 	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "AI")
 	bool HasReachedDestination() const;
 
@@ -69,7 +69,7 @@ public:
 	/** Sets this enemy's profile. Null clears it. */
 	void SetProfile(UOxiEnemyProfile* const NewProfile) { Profile = NewProfile; }
 
-	/** Sets the AnimBP's AnimState variable. Does nothing if the AnimBP has no AnimState variable. */
+	/** Sets the AnimBP's AnimState variable. */
 	void SetSoldierAnimState(const EOxiSoldierAnimState NewState);
 
 	/**
@@ -78,11 +78,14 @@ public:
 	 */
 	void SetSoldierRunBlend(const float NewRunBlend);
 
-	/** Plays the profile's dash cue sound and outlines this enemy with the profile's cue style until EndDashCue. Does nothing while a cue runs. */
-	void StartDashCue();
+	/**
+	 * Plays the profile's dash telegraph sound and outlines this enemy with the profile's telegraph style until EndDashTelegraph.
+	 * Does nothing while a telegraph runs.
+	 */
+	void StartDashTelegraph();
 
-	/** Restores the outline StartDashCue replaced. Does nothing without a running cue. */
-	void EndDashCue();
+	/** Restores the outline StartDashTelegraph replaced. Does nothing without a running telegraph. */
+	void EndDashTelegraph();
 
 	/** Returns the distance within which this enemy notices a visible threat (cm). 0 alerts this enemy when the AI starts. */
 	float GetAlertRadius() const { return AlertRadius; }
@@ -101,11 +104,11 @@ private:
 	/** Logs an error if the AnimBP's AnimState enum doesn't match EOxiSoldierAnimState by value and name. */
 	void LogSoldierAnimStateMismatch() const;
 
-	/** Outlined components and their stencil values before the dash cue. Empty without a running cue. */
-	TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, int32>> DashCueSavedStencils;
+	/** Outlined components and their stencil values before the dash telegraph. Empty without a running telegraph. */
+	TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, int32>> DashTelegraphSavedStencils;
 
-	/** A dash cue is running. */
-	bool bDashCueActive = false;
+	/** True between StartDashTelegraph and EndDashTelegraph. */
+	bool bDashTelegraphActive = false;
 
 	/** Behavior and tuning for this enemy. */
 	UPROPERTY(EditAnywhere, Category = "AI")
@@ -152,27 +155,27 @@ public:
 	int32 FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCoverSpotScore>& OutScores) const;
 
 	/**
-	 * Rates Spot on Cover for Query with every gate and term except the path check. Query must have a querier and a threat.
-	 * Returns a result with a null Spot when Cover or Spot is null.
+	 * Scores Spot on Cover for Query without the navigation path check, so Path stays 1. Query must have a querier and a threat.
+	 * Returns a null Spot when Cover or Spot is null.
 	 */
 	FOxiCoverSpotScore RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover* Cover, UOxiCoverSpotComponent* Spot) const;
 
 	/** Gives Shooter a shoot token. Returns true when Shooter holds one, false when oxi.ai.maxshooters others hold them or Shooter is null. */
 	bool TryTakeShootToken(const AActor* Shooter);
 
-	/** Returns Shooter's shoot token. Does nothing when Shooter holds none or is null. */
+	/** Returns Shooter's shoot token. */
 	void ReleaseShootToken(const AActor* Shooter);
 
-	/** Returns true when no other enemy is pushing and Pusher's push cooldown has passed. False for a null Pusher. */
+	/** Returns true when no other enemy is pushing and Pusher's push cooldown has passed. */
 	bool CanPush(const AActor* Pusher) const;
 
 	/**
-	 * Rolls Weight for Pusher to start a push when CanPush allows one. On success Pusher holds the push and waits Cooldown seconds
-	 * before the next. On a failed roll Pusher waits RetryTime seconds before rolling again. Returns true when the push starts.
+	 * Starts a push for Pusher with chance Weight (0..1) when CanPush allows. Returns true when the push starts.
+	 * The next roll waits Cooldown after a push or RetryTime after a miss (s).
 	 */
 	bool TryStartPush(const AActor* Pusher, const float Weight, const float Cooldown, const float RetryTime);
 
-	/** Ends Pusher's push. Does nothing when Pusher isn't pushing or is null. */
+	/** Ends Pusher's push. */
 	void EndPush(const AActor* Pusher);
 
 	/** Lets Dasher start a dash chain when none started level-wide within oxi.ai.dashgap seconds. Returns true when granted. */
@@ -217,7 +220,7 @@ private:
 	/** Enemies holding a shoot token. */
 	TArray<TWeakObjectPtr<const AActor>> ShootTokenHolders;
 
-	/** Enemy pushing. Null when no one is. */
+	/** Returns the AI pushing if there is one. */
 	TWeakObjectPtr<const AActor> Pusher;
 
 	/** World time before which each enemy may not start a push (s). */

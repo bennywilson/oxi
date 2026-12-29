@@ -235,7 +235,7 @@ struct FOxiRushTaskInstanceData
 
 /**
  * Leaves cover and closes on the threat. With the profile's bCanDash and a dash charge the soldier holds still for the profile's
- * cue time, then dashes legs that zig-zag in. Each leg lands closer to the threat. The soldier runs when a leg finds no clear
+ * telegraph time, then dashes legs that zig-zag in. Each leg lands closer to the threat. The soldier runs when a leg finds no clear
  * landing or the chain ends short. Succeeds when a leg lands within StopDistance plus 100 cm of the threat, when the run comes
  * within StopDistance or stops, or after MaxTime.
  * Fails without a threat, or with bPush when the push roll or token fails.
@@ -357,7 +357,7 @@ struct FOxiPopOutTaskInstanceData
 };
 
 /**
- * Out: on a roll of the profile's PopOutChance with two dash charges, holds still for the profile's cue time, then dashes
+ * Out: on a roll of the profile's PopOutChance with two dash charges, holds still for the profile's telegraph time, then dashes
  * sideways from the held spot to a landing that sees the threat. Keeps the spot. Fails when the roll fails or no side sees the threat.
  * Back: dashes to the held spot, or walks there when the leg is blocked. Succeeds at the spot in the hide pose.
  */

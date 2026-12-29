@@ -237,7 +237,7 @@ namespace
 	// Soldier and Dash must not be null.
 	bool DashLeg(AOxiAICharacter* Soldier, UOxiDashAbility* Dash, FOxiDashLegQuery Query)
 	{
-		Soldier->EndDashCue();
+		Soldier->EndDashTelegraph();
 		Query.Length = FMath::Min(Query.Length, Dash->GetDashSettings().Distance);
 		FVector Landing;
 		return UOxiDashPlanner::FindDashLeg(Soldier, Query, Landing) && Dash->TryDashToLocation(Landing) == EOxiAbilityFailReason::Succeeded;
@@ -343,8 +343,8 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 	if (bHop)
 	{
 		Data.DashLegsLeft = Profile.HopDashLegs;
-		Data.NextDashTime = Profile.DashCueTime;
-		Soldier->StartDashCue();
+		Data.NextDashTime = Profile.DashTelegraphTime;
+		Soldier->StartDashTelegraph();
 		Data.AIController->StopMovement();
 		if (Threat != nullptr)
 		{
@@ -360,7 +360,7 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 bool FOxiMoveToCoverTask::StartWalkToSpot(FInstanceDataType& Data, AOxiAICharacter* Soldier, APawn* Threat, const FVector& SpotLocation)
 {
 	Data.DashLegsLeft = 0;
-	Soldier->EndDashCue();
+	Soldier->EndDashTelegraph();
 	const UOxiEnemyProfile& Profile = *Soldier->GetProfile();
 	const float SpotDistance = FVector::Dist2D(Soldier->GetActorLocation(), SpotLocation);
 	const bool bSideStep = Data.bSameCover && Threat != nullptr && SpotDistance <= SideStepDistance;
@@ -485,7 +485,7 @@ void FOxiMoveToCoverTask::ExitState(FStateTreeExecutionContext& Context, const F
 	}
 	if (AOxiAICharacter* const Soldier = GetSoldier(Data.AIController))
 	{
-		Soldier->EndDashCue();
+		Soldier->EndDashTelegraph();
 		EndStrafe(Data, Soldier);
 	}
 }
@@ -692,8 +692,8 @@ EStateTreeRunStatus FOxiRushTask::EnterState(FStateTreeExecutionContext& Context
 	if (GetReadyDash(Soldier) != nullptr && TryStartDashChain(Soldier))
 	{
 		Data.DashLegsLeft = Soldier->GetProfile()->RushDashLegs;
-		Data.NextDashTime = Soldier->GetProfile()->DashCueTime;
-		Soldier->StartDashCue();
+		Data.NextDashTime = Soldier->GetProfile()->DashTelegraphTime;
+		Soldier->StartDashTelegraph();
 		Data.AIController->StopMovement();
 		Data.AIController->SetFocus(Threat, EAIFocusPriority::Gameplay);
 		Soldier->SetSoldierAnimState(EOxiSoldierAnimState::HoldPositionStanding);
@@ -706,7 +706,7 @@ EStateTreeRunStatus FOxiRushTask::EnterState(FStateTreeExecutionContext& Context
 bool FOxiRushTask::StartRun(FInstanceDataType& Data, AOxiAICharacter* Soldier, APawn* Threat)
 {
 	Data.DashLegsLeft = 0;
-	Soldier->EndDashCue();
+	Soldier->EndDashTelegraph();
 	Data.AIController->ClearFocus(EAIFocusPriority::Gameplay);
 	if (Data.AIController->MoveToActor(Threat, Data.StopDistance * AcceptanceRadiusShare) == EPathFollowingRequestResult::Failed)
 	{
@@ -799,7 +799,7 @@ void FOxiRushTask::ExitState(FStateTreeExecutionContext& Context, const FStateTr
 	Data.bHoldsPush = false;
 	if (Soldier != nullptr)
 	{
-		Soldier->EndDashCue();
+		Soldier->EndDashTelegraph();
 	}
 }
 
@@ -928,7 +928,7 @@ EStateTreeRunStatus FOxiPopOutTask::EnterState(FStateTreeExecutionContext& Conte
 				return EStateTreeRunStatus::Failed;
 			}
 			Data.Landing = Landing;
-			Soldier->StartDashCue();
+			Soldier->StartDashTelegraph();
 			Data.AIController->SetFocus(Threat, EAIFocusPriority::Gameplay);
 			Soldier->SetSoldierAnimState(EOxiSoldierAnimState::HoldPositionStanding);
 			return EStateTreeRunStatus::Running;
@@ -963,12 +963,12 @@ EStateTreeRunStatus FOxiPopOutTask::Tick(FStateTreeExecutionContext& Context, co
 		return (bStopped || Data.ElapsedTime > PopBackWalkTime) ? EStateTreeRunStatus::Failed : EStateTreeRunStatus::Running;
 	}
 
-	if (Data.ElapsedTime < Soldier->GetProfile()->DashCueTime)
+	if (Data.ElapsedTime < Soldier->GetProfile()->DashTelegraphTime)
 	{
 		return EStateTreeRunStatus::Running;
 	}
 
-	Soldier->EndDashCue();
+	Soldier->EndDashTelegraph();
 	UOxiDashAbility* const Dash = GetReadyDash(Soldier);
 	const bool bDashed = Dash != nullptr && Dash->TryDashToLocation(Data.Landing) == EOxiAbilityFailReason::Succeeded;
 	return bDashed ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Failed;
@@ -983,7 +983,7 @@ void FOxiPopOutTask::ExitState(FStateTreeExecutionContext& Context, const FState
 	}
 	if (AOxiAICharacter* const Soldier = GetSoldier(Data.AIController))
 	{
-		Soldier->EndDashCue();
+		Soldier->EndDashTelegraph();
 	}
 }
 

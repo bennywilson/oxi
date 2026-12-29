@@ -82,7 +82,7 @@ namespace
 	constexpr float StandHeadHeight = 160.0f;
 	constexpr float StandChestHeight = 120.0f;
 
-	// Sideways distance from a hiding user's center to each shoulder (cm).
+	// Horizontal distance from a hiding user's center to each shoulder (cm).
 	constexpr float ShoulderHalfWidth = 30.0f;
 
 	// Most navigation path queries one cover search runs.
@@ -94,7 +94,7 @@ namespace
 	// Length at the start of a path that a cover search doesn't trace (cm).
 	constexpr float PathStartSkip = 200.0f;
 
-	// Largest angle from straight away from the threat at which a spot still takes part of the straight-back penalty (degrees).
+	// Retreat cone for the straight-back penalty (degrees). The penalty is full for a spot directly away from the threat and 0 at this angle.
 	constexpr float StraightBackAngle = 45.0f;
 
 	// Which spots FindBestScore considers.
@@ -104,7 +104,7 @@ namespace
 		CheckedPath,
 	};
 
-	// Positions and actors a cover search reads for every spot.
+	// Values a cover search computes once and reads for every spot.
 	struct FCoverSearchContext
 	{
 		const FOxiCoverQuery& Query;
@@ -160,7 +160,7 @@ namespace
 			return EOxiCoverReject::TooFar;
 		}
 
-		// Spots behind the line through the threat square to the querier, or inside MinThreatDistance, are on the wrong side.
+		// Spots past the threat as seen from the querier, or within MinThreatDistance of the threat, are on the wrong side.
 		const FVector ThreatToSpot = SpotLocation - Context.ThreatLocation;
 		const FVector ThreatToQuerier = Context.QuerierLocation - Context.ThreatLocation;
 		if (FVector2D::DotProduct(FVector2D(ThreatToSpot), FVector2D(ThreatToQuerier)) <= 0.0f
@@ -578,20 +578,20 @@ float AOxiAICharacter::GetPushChance() const
 /**
  *
  */
-void AOxiAICharacter::StartDashCue()
+void AOxiAICharacter::StartDashTelegraph()
 {
-	if (bDashCueActive || Profile == nullptr)
+	if (bDashTelegraphActive || Profile == nullptr)
 	{
 		return;
 	}
 
-	bDashCueActive = true;
-	if (Profile->DashCueSound != nullptr)
+	bDashTelegraphActive = true;
+	if (Profile->DashTelegraphSound != nullptr)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Profile->DashCueSound, GetActorLocation());
+		UGameplayStatics::PlaySoundAtLocation(this, Profile->DashTelegraphSound, GetActorLocation());
 	}
 
-	if (Profile->DashCueOutlineStyle.IsNone())
+	if (Profile->DashTelegraphOutlineStyle.IsNone())
 	{
 		return;
 	}
@@ -600,9 +600,9 @@ void AOxiAICharacter::StartDashCue()
 		if (Component->bRenderCustomDepth)
 		{
 			const int32 SavedStencil = Component->CustomDepthStencilValue;
-			if (UOxiOutlineLibrary::SetOutlineStyle(Component, Profile->DashCueOutlineStyle))
+			if (UOxiOutlineLibrary::SetOutlineStyle(Component, Profile->DashTelegraphOutlineStyle))
 			{
-				DashCueSavedStencils.Emplace(Component, SavedStencil);
+				DashTelegraphSavedStencils.Emplace(Component, SavedStencil);
 			}
 		}
 	});
@@ -611,17 +611,17 @@ void AOxiAICharacter::StartDashCue()
 /**
  *
  */
-void AOxiAICharacter::EndDashCue()
+void AOxiAICharacter::EndDashTelegraph()
 {
-	for (const TPair<TWeakObjectPtr<UPrimitiveComponent>, int32>& Saved : DashCueSavedStencils)
+	for (const TPair<TWeakObjectPtr<UPrimitiveComponent>, int32>& Saved : DashTelegraphSavedStencils)
 	{
 		if (UPrimitiveComponent* const Component = Saved.Key.Get())
 		{
 			Component->SetCustomDepthStencilValue(Saved.Value);
 		}
 	}
-	DashCueSavedStencils.Reset();
-	bDashCueActive = false;
+	DashTelegraphSavedStencils.Reset();
+	bDashTelegraphActive = false;
 }
 
 /**

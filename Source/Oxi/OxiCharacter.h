@@ -88,27 +88,27 @@ public:
 
 	void SetSquad(class AOxiSquad* NewSquad) { Squad = NewSquad; }
 
-	/** Returns the squad this character belongs to, or null if it has none. */
+	/** Returns the squad this character belongs to. */
 	AOxiSquad* GetSquad() const { return Squad; }
 
-	/** Gives Report to this character's squad. Does nothing without a squad. */
+	/** Gives Report to this character's squad. */
 	void ReportToSquad(const EOxiSquadReport Report);
 
 	void SetVOData(const TArray<FOxiVOData>& InVO) { VOData = InVO; }
 
 	TArray<FOxiVOData>& GetVOData() { return VOData; }
 
-	/** Releases the current cover, then takes Spot on Cover. Returns false when Cover is null, or Spot is taken or isn't one of Cover's spots. */
+	/** Releases the current cover, then takes Spot on Cover. */
 	bool AcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot);
 
-	/** Frees the current cover and spot. Does nothing without cover. */
+	/** Frees the current cover and spot if one is held. */
 	UFUNCTION(BlueprintCallable)
 	void ReleaseCover();
 
 	UFUNCTION(BlueprintCallable)
 	AOxiCover* GetCurrentCover() const { return CurrentCover; }
 
-	/** Returns the cover spot this character holds, or null without cover. */
+	/** Returns the cover spot this character holds. */
 	UOxiCoverSpotComponent* GetCurrentCoverSpot() const { return CurrentCoverSpot; }
 
 	/** Returns true when this character holds a cover spot and stands within 75 cm of it in 2D. */
@@ -168,7 +168,7 @@ public:
 	/** Returns FirstPersonCameraComponent subobject **/
 	FORCEINLINE class UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }
 
-	/** Returns true while the equipped weapon reloads. False with no weapon equipped. */
+	/** Returns true while the equipped weapon reloads. */
 	bool IsReloading() const { return EquippedItem != nullptr && EquippedItem->IsReloading(); }
 
 protected:
