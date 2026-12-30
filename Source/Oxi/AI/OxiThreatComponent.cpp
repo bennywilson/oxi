@@ -20,21 +20,20 @@ UOxiThreatComponent::UOxiThreatComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void UOxiThreatComponent::StartChecks(AOxiCharacter* InEnemy, const UOxiEnemyProfile* InProfile)
+void UOxiThreatComponent::StartChecks(AOxiAICharacter* InSoldier, const UOxiEnemyProfile* InProfile)
 {
 	StopChecks();
-	if (InEnemy == nullptr || InProfile == nullptr)
+	if (InSoldier == nullptr || InProfile == nullptr)
 	{
 		return;
 	}
 
-	Enemy = InEnemy;
+	Soldier = InSoldier;
 	Profile = InProfile;
 	LastCheckTime = GetWorld()->GetTimeSeconds();
 	LastHitTime = -1.0;
 
-	const AOxiAICharacter* const Soldier = Cast<AOxiAICharacter>(InEnemy);
-	AlertRadius = (Soldier != nullptr) ? Soldier->GetAlertRadius() : 0.0f;
+	AlertRadius = InSoldier->GetAlertRadius();
 	bAlerted = false;
 	PendingAlertTime = -1.0;
 	if (AlertRadius <= 0.0f)
@@ -42,12 +41,12 @@ void UOxiThreatComponent::StartChecks(AOxiCharacter* InEnemy, const UOxiEnemyPro
 		BecomeAlerted();
 	}
 
-	if (UOxiDamageComponent* const DamageComp = InEnemy->FindComponentByClass<UOxiDamageComponent>())
+	if (UOxiDamageComponent* const DamageComp = InSoldier->FindComponentByClass<UOxiDamageComponent>())
 	{
-		DamageComp->OnTakeDamage.AddDynamic(this, &UOxiThreatComponent::OnEnemyTakeDamage);
+		DamageComp->OnTakeDamage.AddDynamic(this, &UOxiThreatComponent::OnSoldierTakeDamage);
 	}
 
-	// A random first delay keeps enemies that start together from checking on the same frame
+	// A random first delay keeps soldiers that start together from checking on the same frame
 	const float FirstDelay = FMath::FRandRange(0.0f, CheckInterval);
 	GetWorld()->GetTimerManager().SetTimer(CheckTimerHandle, this, &UOxiThreatComponent::RunChecks, CheckInterval, true, FirstDelay);
 }
@@ -59,18 +58,18 @@ void UOxiThreatComponent::StopChecks()
 		World->GetTimerManager().ClearTimer(CheckTimerHandle);
 	}
 
-	if (IsValid(Enemy))
+	if (IsValid(Soldier))
 	{
-		if (UOxiDamageComponent* const DamageComp = Enemy->FindComponentByClass<UOxiDamageComponent>())
+		if (UOxiDamageComponent* const DamageComp = Soldier->FindComponentByClass<UOxiDamageComponent>())
 		{
-			DamageComp->OnTakeDamage.RemoveDynamic(this, &UOxiThreatComponent::OnEnemyTakeDamage);
+			DamageComp->OnTakeDamage.RemoveDynamic(this, &UOxiThreatComponent::OnSoldierTakeDamage);
 		}
 	}
 
 	BindThreatDash(nullptr);
 	ThreatHistory.Reset();
 	LastAimedTime = -1.0;
-	Enemy = nullptr;
+	Soldier = nullptr;
 	Profile = nullptr;
 	Snapshot = FOxiThreatSnapshot();
 }
@@ -82,7 +81,7 @@ void UOxiThreatComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void UOxiThreatComponent::OnEnemyTakeDamage(AActor* DamagedActor, FOxiDamageInfo DamageInfo)
+void UOxiThreatComponent::OnSoldierTakeDamage(AActor* DamagedActor, FOxiDamageInfo DamageInfo)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	const bool bWasJustHit = Profile != nullptr && LastHitTime >= 0.0 && Now - LastHitTime <= Profile->ThreatJustHitTime;
@@ -117,16 +116,13 @@ void UOxiThreatComponent::BecomeAlerted()
 {
 	bAlerted = true;
 	PendingAlertTime = -1.0;
-	UE_VLOG_UELOG(GetOwner(), LogOxiAI, Verbose, TEXT("%s alerted"), *GetNameSafe(Enemy));
+	UE_VLOG_UELOG(GetOwner(), LogOxiAI, Verbose, TEXT("%s alerted"), *GetNameSafe(Soldier));
 
 	OxiAITags::SendEvent(GetOwner(), OxiAITags::Threat_Alerted);
-	if (AOxiAICharacter* const Soldier = Cast<AOxiAICharacter>(Enemy))
+	if (Soldier != nullptr)
 	{
 		Soldier->OnAlerted();
-	}
-	if (Enemy != nullptr)
-	{
-		Enemy->ReportToSquad(EOxiSquadReport::Alerted);
+		Soldier->ReportToSquad(EOxiSquadReport::Alerted);
 	}
 }
 
@@ -137,7 +133,6 @@ void UOxiThreatComponent::TrySendEvade()
 		return;
 	}
 
-	const AOxiAICharacter* const Soldier = Cast<AOxiAICharacter>(Enemy);
 	const UOxiDashAbility* const Dash = (Soldier != nullptr) ? Soldier->FindComponentByClass<UOxiDashAbility>() : nullptr;
 	const double Now = GetWorld()->GetTimeSeconds();
 	const EOxiForcedDash Forced = UOxiDashPlanner::GetForcedDash();
@@ -161,8 +156,8 @@ void UOxiThreatComponent::TrySendEvade()
 
 void UOxiThreatComponent::OnThreatDashStarted(UOxiDashAbility* Dash, FVector StartLocation, FVector TargetEndLocation)
 {
-	if (IsValid(Enemy) && Profile != nullptr
-		&& FVector::Dist(Enemy->GetActorLocation(), TargetEndLocation) <= Profile->ThreatDashLandingDistance)
+	if (IsValid(Soldier) && Profile != nullptr
+		&& FVector::Dist(Soldier->GetActorLocation(), TargetEndLocation) <= Profile->ThreatDashLandingDistance)
 	{
 		SendReactionEvent(OxiAITags::Threat_DashLanding);
 	}
@@ -178,9 +173,9 @@ void UOxiThreatComponent::SendReactionEvent(const FGameplayTag& Tag)
 
 	LastReactionTime = Now;
 	OxiAITags::SendEvent(GetOwner(), Tag);
-	if (Enemy != nullptr)
+	if (Soldier != nullptr)
 	{
-		Enemy->ReportToSquad(EOxiSquadReport::Startled);
+		Soldier->ReportToSquad(EOxiSquadReport::Startled);
 	}
 }
 
@@ -245,7 +240,7 @@ void UOxiThreatComponent::RunChecks()
 	UOxiDashAbility* const ThreatDashAbility = IsValid(Threat) ? Threat->FindComponentByClass<UOxiDashAbility>() : nullptr;
 	BindThreatDash(ThreatDashAbility);
 
-	if (IsValid(Enemy) == false || Profile == nullptr || IsValid(Threat) == false)
+	if (IsValid(Soldier) == false || Profile == nullptr || IsValid(Threat) == false)
 	{
 		Snapshot = FOxiThreatSnapshot();
 		ThreatHistory.Reset();
@@ -257,31 +252,31 @@ void UOxiThreatComponent::RunChecks()
 
 	Snapshot.Threat = Threat;
 
-	const FVector EnemyCenter = Enemy->GetActorLocation();
+	const FVector SoldierCenter = Soldier->GetActorLocation();
 	const FVector ThreatCenter = Threat->GetActorLocation();
-	const FVector ThreatToEnemy = EnemyCenter - ThreatCenter;
+	const FVector ThreatToSoldier = SoldierCenter - ThreatCenter;
 
 	ThreatHistory.Add({ Now, ThreatCenter });
 	while (ThreatHistory.Num() > 2 && ThreatHistory[1].Time < Now - HistoryDuration)
 	{
 		ThreatHistory.RemoveAt(0, EAllowShrinking::No);
 	}
-	Snapshot.Distance = ThreatToEnemy.Size();
-	Snapshot.ClosingSpeed = Threat->GetVelocity() | ThreatToEnemy.GetSafeNormal();
+	Snapshot.Distance = ThreatToSoldier.Size();
+	Snapshot.ClosingSpeed = Threat->GetVelocity() | ThreatToSoldier.GetSafeNormal();
 	Snapshot.bIsClose = Snapshot.Distance < Profile->ThreatPointBlankDistance
 		|| (Snapshot.Distance < Profile->ThreatCloseDistance && Snapshot.ClosingSpeed > Profile->ThreatCloseSpeed);
 
 	FVector ThreatEyes;
 	FRotator ThreatView;
 	Threat->GetActorEyesViewPoint(ThreatEyes, ThreatView);
-	FVector EnemyEyes;
-	FRotator EnemyView;
-	Enemy->GetActorEyesViewPoint(EnemyEyes, EnemyView);
+	FVector SoldierEyes;
+	FRotator SoldierView;
+	Soldier->GetActorEyesViewPoint(SoldierEyes, SoldierView);
 
-	Snapshot.bIsExposed = OxiAITrace::IsTraceClear(World, ThreatEyes, EnemyCenter, Threat, Enemy);
-	Snapshot.bHasLineOfSight = OxiAITrace::IsTraceClear(World, EnemyEyes, ThreatCenter, Threat, Enemy);
+	Snapshot.bIsExposed = OxiAITrace::IsTraceClear(World, ThreatEyes, SoldierCenter, Threat, Soldier);
+	Snapshot.bHasLineOfSight = OxiAITrace::IsTraceClear(World, SoldierEyes, ThreatCenter, Threat, Soldier);
 
-	const float ViewDot = ThreatView.Vector() | (EnemyCenter - ThreatEyes).GetSafeNormal();
+	const float ViewDot = ThreatView.Vector() | (SoldierCenter - ThreatEyes).GetSafeNormal();
 	Snapshot.AimAngle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(ViewDot, -1.0f, 1.0f)));
 	const bool bIsInAimAngle = Snapshot.bIsExposed && Snapshot.AimAngle <= Profile->ThreatAimAngle;
 	Snapshot.AimedTime = bIsInAimAngle ? Snapshot.AimedTime + DeltaSeconds : 0.0f;
@@ -292,7 +287,7 @@ void UOxiThreatComponent::RunChecks()
 	}
 	Snapshot.TimeSinceAimedAt = static_cast<float>(Now - LastAimedTime);
 
-	const UOxiDamageComponent* const DamageComp = Enemy->FindComponentByClass<UOxiDamageComponent>();
+	const UOxiDamageComponent* const DamageComp = Soldier->FindComponentByClass<UOxiDamageComponent>();
 	Snapshot.HealthFraction = (DamageComp != nullptr) ? DamageComp->GetHealthFraction() : 1.0f;
 
 	const UOxiDamageComponent* const ThreatDamageComp = Threat->FindComponentByClass<UOxiDamageComponent>();
@@ -311,7 +306,7 @@ void UOxiThreatComponent::RunChecks()
 	Snapshot.bIsThreatReloading = (ThreatPlayer != nullptr) && ThreatPlayer->IsReloading();
 	if (bAlerted && Snapshot.bIsThreatReloading && bWasThreatReloading == false && Snapshot.bHasLineOfSight)
 	{
-		Enemy->ReportToSquad(EOxiSquadReport::ThreatReloading);
+		Soldier->ReportToSquad(EOxiSquadReport::ThreatReloading);
 	}
 
 	if (bAlerted == false)

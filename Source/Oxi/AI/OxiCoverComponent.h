@@ -7,13 +7,13 @@
 #include "Components/ActorComponent.h"
 #include "OxiCoverComponent.generated.h"
 
-class AOxiCharacter;
+class AOxiAICharacter;
 class UOxiEnemyProfile;
 class UOxiThreatComponent;
 
 /**
- * Keeps an enemy's cover choice current. Rates the held spot every CheckInterval and searches every spot every SearchInterval.
- * A search also runs at once when the enemy becomes exposed to the threat. Sends AI.Cover events to the owner's State Tree.
+ * Keeps a soldier's cover choice current. Rates the held spot every CheckInterval and searches every spot every SearchInterval.
+ * A search also runs at once when the soldier becomes exposed to the threat. Sends AI.Cover events to the owner's State Tree.
  */
 UCLASS(ClassGroup = (AI))
 class OXI_API UOxiCoverComponent : public UActorComponent
@@ -24,25 +24,22 @@ public:
 	UOxiCoverComponent();
 
 	/**
-	 * Starts checks for InEnemy with InProfile's cover settings and the threat in InThreat's snapshot. The first check runs after a
+	 * Starts checks for InSoldier with InProfile's cover settings and the threat in InThreat's snapshot. The first check runs after a
 	 * random delay. Starts no checks when any argument is null.
 	 */
-	void StartChecks(AOxiCharacter* InEnemy, const UOxiEnemyProfile* InProfile, const UOxiThreatComponent* InThreat);
+	void StartChecks(AOxiAICharacter* InSoldier, const UOxiEnemyProfile* InProfile, const UOxiThreatComponent* InThreat);
 
 	/** Stops checks and clears every result. */
 	void StopChecks();
 
-	/** Returns the held spot's latest check. Spot is null when the enemy holds no spot. */
+	/** Returns the held spot's latest check. Spot is null when the soldier holds no spot. */
 	const FOxiCoverSpotScore& GetCurrentScore() const { return CurrentScore; }
-
-	/** Returns the best spot from the latest search. Spot is null when no spot passed every gate. */
-	const FOxiCoverSpotScore& GetBestScore() const { return BestScore; }
 
 	/**
 	 * Returns true when the best spot isn't the held spot and one of these holds:
-	 * - The enemy holds no spot.
+	 * - The soldier holds no spot.
 	 * - The held spot fails a gate.
-	 * - The enemy has stayed at the held spot for MinHoldTime and the best spot beats it by more than SwitchMargin.
+	 * - The soldier has stayed at the held spot for MinHoldTime and the best spot beats it by more than SwitchMargin.
 	 */
 	bool HasBetterSpot() const { return bHasBetterSpot; }
 
@@ -81,7 +78,7 @@ private:
 	TArray<FOxiCoverSpotScore> SearchScores;
 
 	UPROPERTY(Transient)
-	TObjectPtr<AOxiCharacter> Enemy;
+	TObjectPtr<AOxiAICharacter> Soldier;
 
 	UPROPERTY(Transient)
 	TObjectPtr<const UOxiEnemyProfile> Profile;
@@ -95,7 +92,7 @@ private:
 	/** Threat snapshot's bIsExposed at the previous check. */
 	bool bWasThreatExposed = false;
 
-	/** World time the enemy reached the held spot (s). */
+	/** World time the soldier reached the held spot (s). */
 	double SpotReachedTime = 0.0;
 
 	FTimerHandle CheckTimerHandle;

@@ -17,6 +17,6 @@ namespace OxiAITags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Squad_CoverMe);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Threat_Alerted);
 
-	/** Sends Tag to Owner's running State Tree and logs it to the Visual Logger. Does nothing for a null Owner or without a running State Tree. */
+	/** Sends Tag to Owner's running State Tree and logs it to the Visual Logger. */
 	void SendEvent(const AActor* Owner, const FGameplayTag& Tag);
 }

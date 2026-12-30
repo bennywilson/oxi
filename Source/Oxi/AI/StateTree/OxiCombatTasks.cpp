@@ -93,7 +93,7 @@ namespace
 	// Chance that the next open strafe point switches sides (0..1)
 	constexpr float StrafeSwitchChance = 0.7f;
 
-	// Longest walk to a cover spot (s)
+	// Longest move to a cover spot (s)
 	constexpr float MaxMoveToCoverTime = 8.0f;
 
 	enum class EPose : uint8
@@ -147,8 +147,7 @@ namespace
 	}
 
 	// Turns the soldier from the held spot's facing toward Threat by at most MaxTurn degrees. A threat more than FullTurnAngle off
-	// the spot's facing gets a full turn. Without Threat the soldier faces the spot's facing. Does nothing without a spot.
-	// AIController and Soldier must not be null.
+	// the spot's facing gets a full turn.
 	void FaceCoverSpot(AAIController* AIController, const AOxiAICharacter* Soldier, const AActor* Threat, const float MaxTurn)
 	{
 		const UOxiCoverSpotComponent* const Spot = Soldier->GetCurrentCoverSpot();
@@ -189,7 +188,7 @@ namespace
 		return (ThreatComp != nullptr) ? ThreatComp->GetSnapshot().Threat.Get() : nullptr;
 	}
 
-	// Sets Soldier's run blend to the rightward share of its velocity (-1 to 1). Soldier must not be null.
+	// Sets Soldier's run blend to the rightward share of its velocity (-1 to 1).
 	void UpdateRunBlend(AOxiAICharacter* Soldier)
 	{
 		const FVector Velocity = Soldier->GetVelocity();
@@ -209,7 +208,6 @@ namespace
 	}
 
 	// Returns true when a visibility trace from Soldier's eye height over Location reaches Threat's eyes.
-	// Soldier and Threat must not be null.
 	bool SeesThreatFrom(const AOxiAICharacter* Soldier, const FVector& Location, const APawn* Threat)
 	{
 		const FVector Eye = Location + FVector(0.0f, 0.0f, Soldier->BaseEyeHeight);
@@ -223,7 +221,7 @@ namespace
 		return AIManager != nullptr && AIManager->TryStartDashChain(Soldier);
 	}
 
-	// Returns the soldier's dash when the profile allows dashing and a charge is ready, or null. Soldier must not be null.
+	// Returns the soldier's dash when the profile allows dashing and a charge is ready.
 	UOxiDashAbility* GetReadyDash(const AOxiAICharacter* Soldier)
 	{
 		const UOxiEnemyProfile* const Profile = Soldier->GetProfile();
@@ -233,8 +231,7 @@ namespace
 		return bReady ? Dash : nullptr;
 	}
 
-	// Plans a leg for Query no longer than the dash distance, then dashes it. Returns true after a dash.
-	// Soldier and Dash must not be null.
+	// Plans a leg for Query then dashes it.
 	bool DashLeg(AOxiAICharacter* Soldier, UOxiDashAbility* Dash, FOxiDashLegQuery Query)
 	{
 		Soldier->EndDashTelegraph();
@@ -244,7 +241,6 @@ namespace
 	}
 
 	// Fires one shot from Weapon at where Threat was the profile's aim lag ago. Spread grows with Threat's sideways speed.
-	// No argument may be null.
 	void FireAtThreat(AOxiWeapon* Weapon, const UOxiThreatComponent* ThreatComp, const UOxiEnemyProfile* Profile, const APawn* Threat)
 	{
 		const FVector Muzzle = Weapon->GetMuzzleLocation();
@@ -283,32 +279,33 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 
 	const UOxiEnemyProfile& Profile = *Soldier->GetProfile();
 	APawn* const Threat = ThreatComp->GetSnapshot().Threat.Get();
-	FOxiCoverSpotScore Best = CoverComp->GetBestScore();
-	if (Threat != nullptr)
+	if (Threat == nullptr)
 	{
-		FOxiCoverQuery Query;
-		Query.Querier = Soldier;
-		Query.Threat = Threat;
-		Query.Settings = Profile.CoverSettings;
-		if (Data.bFlee)
-		{
-			Query.Settings.RangeFitWeight = 0.0f;
-			Query.Settings.PeekWeight = 0.0f;
-			Query.Settings.StickinessWeight = 0.0f;
-			const bool bThreatNear = FVector::Dist2D(Soldier->GetActorLocation(), Threat->GetActorLocation()) <= Profile.StrafeMoveDistance;
-			Query.StraightBackPenalty = bThreatNear ? StraightBackPenalty : 0.0f;
-		}
-		else if (const AOxiSquad* const Squad = Soldier->GetSquad())
-		{
-			Squad->GetArea(Soldier, Query.AreaCenter, Query.AreaRadius);
-		}
-		TArray<FOxiCoverSpotScore> Scores;
-		const int32 BestIndex = AIManager->FindCoverSpot(Query, Scores);
-		Best = Scores.IsValidIndex(BestIndex) ? Scores[BestIndex] : FOxiCoverSpotScore();
-
-		// This search supersedes the cover component's better spot until the component's next check, even when it finds no spot.
-		CoverComp->ClearBetterSpot();
+		return EStateTreeRunStatus::Failed;
 	}
+
+	FOxiCoverQuery Query;
+	Query.Querier = Soldier;
+	Query.Threat = Threat;
+	Query.Settings = Profile.CoverSettings;
+	if (Data.bFlee)
+	{
+		Query.Settings.RangeFitWeight = 0.0f;
+		Query.Settings.PeekWeight = 0.0f;
+		Query.Settings.StickinessWeight = 0.0f;
+		const bool bThreatNear = FVector::Dist2D(Soldier->GetActorLocation(), Threat->GetActorLocation()) <= Profile.StrafeMoveDistance;
+		Query.StraightBackPenalty = bThreatNear ? StraightBackPenalty : 0.0f;
+	}
+	else if (const AOxiSquad* const Squad = Soldier->GetSquad())
+	{
+		Squad->GetArea(Soldier, Query.AreaCenter, Query.AreaRadius);
+	}
+	TArray<FOxiCoverSpotScore> Scores;
+	const int32 BestIndex = AIManager->FindCoverSpot(Query, Scores);
+	const FOxiCoverSpotScore Best = Scores.IsValidIndex(BestIndex) ? Scores[BestIndex] : FOxiCoverSpotScore();
+
+	// This search supersedes the cover component's better spot until the component's next check, even when it finds no spot.
+	CoverComp->ClearBetterSpot();
 
 	if (Best.Spot == nullptr || Best.Cover == nullptr)
 	{
@@ -346,18 +343,15 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 		Data.NextDashTime = Profile.DashTelegraphTime;
 		Soldier->StartDashTelegraph();
 		Data.AIController->StopMovement();
-		if (Threat != nullptr)
-		{
-			Data.AIController->SetFocus(Threat, EAIFocusPriority::Gameplay);
-		}
+		Data.AIController->SetFocus(Threat, EAIFocusPriority::Gameplay);
 		Soldier->SetSoldierAnimState(EOxiSoldierAnimState::HoldPositionStanding);
 		return EStateTreeRunStatus::Running;
 	}
 
-	return StartWalkToSpot(Data, Soldier, Threat, SpotLocation) ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
+	return StartMoveToSpot(Data, Soldier, Threat, SpotLocation) ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
 }
 
-bool FOxiMoveToCoverTask::StartWalkToSpot(FInstanceDataType& Data, AOxiAICharacter* Soldier, APawn* Threat, const FVector& SpotLocation)
+bool FOxiMoveToCoverTask::StartMoveToSpot(FInstanceDataType& Data, AOxiAICharacter* Soldier, APawn* Threat, const FVector& SpotLocation)
 {
 	Data.DashLegsLeft = 0;
 	Soldier->EndDashTelegraph();
@@ -437,7 +431,7 @@ EStateTreeRunStatus FOxiMoveToCoverTask::Tick(FStateTreeExecutionContext& Contex
 		{
 			return EStateTreeRunStatus::Running;
 		}
-		return StartWalkToSpot(Data, Soldier, Threat, Spot->GetComponentLocation()) ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
+		return StartMoveToSpot(Data, Soldier, Threat, Spot->GetComponentLocation()) ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
 	}
 
 	if (Data.bStrafe)
@@ -495,7 +489,7 @@ EStateTreeRunStatus FOxiFireBurstTask::EnterState(FStateTreeExecutionContext& Co
 	FInstanceDataType& Data = Context.GetInstanceData(*this);
 	Data.ShotsFired = 0;
 	Data.ElapsedTime = 0.0f;
-	Data.ShootTokenHolder = nullptr;
+	Data.bHasShootToken = false;
 
 	AOxiAICharacter* const Soldier = GetSoldier(Data.AIController);
 	const UOxiThreatComponent* const ThreatComp = GetControllerComponent<UOxiThreatComponent>(Data.AIController);
@@ -521,7 +515,7 @@ EStateTreeRunStatus FOxiFireBurstTask::EnterState(FStateTreeExecutionContext& Co
 		{
 			return EStateTreeRunStatus::Failed;
 		}
-		Data.ShootTokenHolder = Soldier;
+		Data.bHasShootToken = true;
 	}
 
 	if (Spot != nullptr)
@@ -577,11 +571,11 @@ void FOxiFireBurstTask::ExitState(FStateTreeExecutionContext& Context, const FSt
 	}
 
 	UOxiAIManager* const AIManager = (Data.AIController != nullptr) ? GetOxiAIManager(Data.AIController) : nullptr;
-	if (AIManager != nullptr)
+	if (Data.bHasShootToken && AIManager != nullptr)
 	{
-		AIManager->ReleaseShootToken(Data.ShootTokenHolder.Get());
+		AIManager->ReleaseShootToken(GetSoldier(Data.AIController));
 	}
-	Data.ShootTokenHolder = nullptr;
+	Data.bHasShootToken = false;
 }
 
 EStateTreeRunStatus FOxiReloadTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
@@ -992,7 +986,6 @@ void FOxiPopOutTask::ExitState(FStateTreeExecutionContext& Context, const FState
 namespace
 {
 	// Picks the next open strafe point for Soldier and starts the walk there. Tries Data.Side first, then the other side.
-	// No pointer may be null.
 	bool StartStrafeMove(FOxiStrafeTaskInstanceData& Data, AOxiAICharacter* Soldier, const APawn* Threat, const UOxiEnemyProfile* Profile)
 	{
 		const UNavigationSystemV1* const NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(Soldier->GetWorld());
