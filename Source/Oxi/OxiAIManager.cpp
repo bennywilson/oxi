@@ -190,7 +190,7 @@ namespace
 	float GetWeightedScore(const FOxiCoverQuery& Query, const FOxiCoverSpotScore& Score)
 	{
 		const FOxiCoverSettings& Settings = Query.Settings;
-		return Settings.DistanceWeight * Score.Distance + Settings.RangeWeight * Score.Range + Settings.PathWeight * Score.Path
+		return Settings.ClosenessWeight * Score.Closeness + Settings.RangeFitWeight * Score.RangeFit + Settings.HiddenPathWeight * Score.HiddenPath
 			+ Settings.SpacingWeight * Score.Spacing + Settings.AreaWeight * Score.Area
 			+ Settings.StickinessWeight * Score.Stickiness + Settings.PeekWeight * Score.Peek
 			- Query.StraightBackPenalty * Score.StraightBack;
@@ -207,12 +207,12 @@ namespace
 		const float SpacingDistance = FMath::Max(Settings.SpacingDistance, 1.0f);
 
 		Score.PathLength = FVector::Dist(Context.QuerierLocation, SpotLocation);
-		Score.Distance = 1.0f - FMath::Clamp(Score.PathLength / SearchDistance, 0.0f, 1.0f);
+		Score.Closeness = 1.0f - FMath::Clamp(Score.PathLength / SearchDistance, 0.0f, 1.0f);
 
 		const float RangeError = FMath::Abs(FVector::Dist(Context.ThreatLocation, SpotLocation) - PreferredRange);
-		Score.Range = 1.0f - FMath::Clamp(RangeError / PreferredRange, 0.0f, 1.0f);
+		Score.RangeFit = 1.0f - FMath::Clamp(RangeError / PreferredRange, 0.0f, 1.0f);
 
-		Score.Path = 1.0f;
+		Score.HiddenPath = 1.0f;
 
 		float NearestHeldDistance = SpacingDistance;
 		for (const FVector& HeldLocation : Context.HeldSpotLocations)
@@ -305,15 +305,17 @@ namespace
 		const FOxiCoverSettings& Settings = Context.Query.Settings;
 		Score.bPathChecked = true;
 		Score.PathLength = Result.Path->GetLength();
-		Score.Distance = 1.0f - FMath::Clamp(Score.PathLength / FMath::Max(Settings.SearchDistance, 1.0f), 0.0f, 1.0f);
-		Score.Path = GetPathHiddenShare(Context, Result.Path->GetPathPoints());
-		Score.bPathExposed = Score.Path < 1.0f;
+		Score.Closeness = 1.0f - FMath::Clamp(Score.PathLength / FMath::Max(Settings.SearchDistance, 1.0f), 0.0f, 1.0f);
+		Score.HiddenPath = GetPathHiddenShare(Context, Result.Path->GetPathPoints());
+		Score.bPathExposed = Score.HiddenPath < 1.0f;
 		Score.Score = GetWeightedScore(Context.Query, Score);
 	}
 
-	// Checks paths for the best spots until the best spot has a checked path or MaxPathQueries run out.
-	// Checking only lowers a score, so a best spot with a checked path beats every unchecked spot.
-	// Returns the index of the best spot with a checked path, or INDEX_NONE. NavSys and NavData must not be null.
+	// Finds the best spot whose path still holds up once checked. Scores start from cheap estimates with no path checked.
+	// 1. Takes the best spot that passed every gate, checked or not.
+	// 2. Returns it if its path is checked. Checking only lowers a score, so no unchecked spot can beat it.
+	// 3. Otherwise checks its path, which lowers its score or rejects it as Unreachable, and repeats from 1.
+	// After MaxPathQueries checks, returns the best spot with a checked path, or INDEX_NONE. NavSys and NavData must not be null.
 	int32 CheckBestPaths(const FCoverSearchContext& Context, UNavigationSystemV1* NavSys, const ANavigationData* NavData,
 		TArray<FOxiCoverSpotScore>& Scores)
 	{
@@ -528,11 +530,12 @@ namespace
 
 			for (const FOxiCoverSpotScore& Score : Scores)
 			{
-				Ar.Logf(TEXT("  %s.%s %s score %.2f dist %.2f range %.2f path %.2f spacing %.2f area %.2f stick %.2f peek %.2f back %.2f")
+				Ar.Logf(TEXT("  %s.%s %s score %.2f close %.2f rangefit %.2f hidden %.2f spacing %.2f area %.2f stick %.2f peek %.2f back %.2f")
 					TEXT(" length %.0f%s%s"),
 					*GetNameSafe(Score.Cover), *GetNameSafe(Score.Spot), *RejectEnum->GetNameStringByValue(static_cast<int64>(Score.Reject)),
-					Score.Score, Score.Distance, Score.Range, Score.Path, Score.Spacing, Score.Area, Score.Stickiness, Score.Peek, Score.StraightBack,
-					Score.PathLength, Score.bPathChecked ? TEXT(" checked") : TEXT(""), Score.bPathExposed ? TEXT(" exposed") : TEXT(""));
+					Score.Score, Score.Closeness, Score.RangeFit, Score.HiddenPath, Score.Spacing, Score.Area, Score.Stickiness, Score.Peek,
+					Score.StraightBack, Score.PathLength,
+					Score.bPathChecked ? TEXT(" checked") : TEXT(""), Score.bPathExposed ? TEXT(" exposed") : TEXT(""));
 			}
 		}
 	}

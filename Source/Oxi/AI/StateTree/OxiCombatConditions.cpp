@@ -13,14 +13,13 @@
 
 namespace
 {
-	// Largest angle between the soldier's facing and the threat that counts as facing it (degrees)
+	// The soldier faces the threat when the direction to the threat is within this angle of the soldier's forward direction (degrees)
 	constexpr float FacingAngle = 45.0f;
 
-	// Divides raw reaction scores into the 0 to 1 range that State Tree clamps considerations to
+	// Divisor that brings raw reaction scores into 0 to 1. State Tree clamps consideration scores to this range.
 	constexpr float ReactionScoreDivisor = 6.0f;
 
-	// Returns true when Snapshot's threat leaves Soldier an opening to push and Soldier's push chance and the push token allow one.
-	// Soldier must not be null.
+	// Returns true when Soldier + AI Manager can push.
 	bool HasPushOpening(const AOxiAICharacter* Soldier, const FOxiThreatSnapshot& Snapshot)
 	{
 		const UOxiEnemyProfile* const Profile = Soldier->GetProfile();

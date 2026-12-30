@@ -9,25 +9,25 @@ class AOxiCharacter;
 class AOxiCover;
 class UOxiCoverSpotComponent;
 
-/** Tuning for cover spot scoring. Each weight scales a term from 0 to 1. A weight of 0 turns its term off. */
+/** Tuning for cover spot scoring. Each weight multiplies a term that ranges from 0 to 1. A weight of 0 turns its term off. */
 USTRUCT(BlueprintType)
 struct FOxiCoverSettings
 {
 	GENERATED_BODY()
 
-	/** Distance from the threat that the range term rewards most (cm). */
+	/** Distance from the threat at which the RangeFit term peaks (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "1.0"))
 	float PreferredRange = 1000.0f;
 
-	/** Distance from the threat inside which spots are rejected (cm). */
+	/** Closest a spot may lie to the threat (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
 	float MinThreatDistance = 300.0f;
 
-	/** Straight-line distance from the querier beyond which spots are rejected. The distance term reaches 0 here (cm). */
+	/** Farthest a spot may lie from the querier in a straight line (cm). The Closeness term reaches 0 at a path this long. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "1.0"))
 	float SearchDistance = 2000.0f;
 
-	/** Distance from another character's spot at which the spacing term reaches 1 (cm). */
+	/** Distance from the nearest spot another character holds at which the Spacing term reaches 1 (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "1.0"))
 	float SpacingDistance = 300.0f;
 
@@ -35,21 +35,21 @@ struct FOxiCoverSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
 	float SwitchMargin = 0.5f;
 
-	/** Time a soldier stays at a reached spot before a merely better spot can draw the soldier away (s). Compromised spots ignore it. */
+	/** Time a character stays at a reached spot before a better spot can replace it (s). A spot that fails a gate is replaced at once. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
 	float MinHoldTime = 3.0f;
 
 	/** Weight of the term for a short path to the spot. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
-	float DistanceWeight = 1.0f;
+	float ClosenessWeight = 1.0f;
 
 	/** Weight of the term for a spot near PreferredRange from the threat. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
-	float RangeWeight = 1.0f;
+	float RangeFitWeight = 1.0f;
 
 	/** Weight of the term for a path the threat can't see. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
-	float PathWeight = 1.0f;
+	float HiddenPathWeight = 1.0f;
 
 	/** Weight of the term for distance from other characters' spots. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover", meta = (ClampMin = "0.0"))
@@ -86,15 +86,15 @@ struct FOxiCoverQuery
 	UPROPERTY()
 	FOxiCoverSettings Settings;
 
-	/** Center of the area the area term rewards. */
+	/** Center of the area that the Area term favors. */
 	UPROPERTY()
 	FVector AreaCenter = FVector::ZeroVector;
 
-	/** Radius of the area the area term rewards (cm). 0 means anywhere. */
+	/** Radius of the area that the Area term favors (cm). 0 means anywhere. */
 	UPROPERTY()
 	float AreaRadius = 0.0f;
 
-	/** Score a spot straight away from the threat loses, scaled by its straight-back term. 0 turns the penalty off. */
+	/** Score subtracted from a spot straight away from the threat. Scales with the spot's StraightBack term. 0 turns the penalty off. */
 	UPROPERTY()
 	float StraightBackPenalty = 0.0f;
 };
@@ -109,11 +109,11 @@ enum class EOxiCoverReject : uint8
 	Taken,
 	/** The spot's cover is broken. */
 	Broken,
-	/** The spot is farther than the search distance. */
+	/** The spot lies farther than SearchDistance from the querier. */
 	TooFar,
-	/** The spot is past the threat, beside it, or inside its minimum distance. */
+	/** The spot lies past the threat as seen from the querier, or within MinThreatDistance of the threat. */
 	WrongSide,
-	/** A trace from the threat's eyes reaches the spot's head or chest point. */
+	/** A trace from the threat's eyes reaches the spot's head, chest or shoulder points. */
 	Visible,
 	/** No navigation path leads to the spot. */
 	Unreachable,
@@ -141,19 +141,19 @@ struct FOxiCoverSpotScore
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	float Score = 0.0f;
 
-	/** 1 at the querier and 0 at the search distance. */
+	/** 1 at the querier. Falls to 0 at a path length of SearchDistance. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
-	float Distance = 0.0f;
+	float Closeness = 0.0f;
 
 	/** 1 at the preferred range from the threat. Falls to 0 at twice that range or at the threat. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
-	float Range = 0.0f;
+	float RangeFit = 0.0f;
 
-	/** Share of the path to the spot that the threat can't see. 1 until the path is checked. */
+	/** Fraction of the path to the spot hidden from the threat (0 to 1). 1 until the path is checked. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
-	float Path = 0.0f;
+	float HiddenPath = 0.0f;
 
-	/** Distance to the nearest spot another character holds, over the spacing distance (clamped to 1). */
+	/** 1 when no other character holds a spot within SpacingDistance. Falls to 0 at another character's spot. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	float Spacing = 0.0f;
 
@@ -169,7 +169,7 @@ struct FOxiCoverSpotScore
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	float Peek = 0.0f;
 
-	/** 1 for a spot straight away from the threat as seen from the querier. Falls to 0 at 45 degrees off that line. */
+	/** 1 when the move to the spot heads straight away from the threat. Falls to 0 at 45 degrees off that direction. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	float StraightBack = 0.0f;
 

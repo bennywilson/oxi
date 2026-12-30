@@ -4,7 +4,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 
-bool OxiAITrace::IsTraceClear(const UWorld* World, const FVector& Start, const FVector& End, const AActor* Threat, const AActor* Enemy)
+bool OxiAITrace::IsTraceClear(const UWorld* World, const FVector& Start, const FVector& End, const AActor* Threat, const AActor* Soldier)
 {
 	if (World == nullptr)
 	{
@@ -12,7 +12,7 @@ bool OxiAITrace::IsTraceClear(const UWorld* World, const FVector& Start, const F
 	}
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(OxiAITrace), false);
-	for (const AActor* const Actor : { Threat, Enemy })
+	for (const AActor* const Actor : { Threat, Soldier })
 	{
 		if (Actor != nullptr)
 		{

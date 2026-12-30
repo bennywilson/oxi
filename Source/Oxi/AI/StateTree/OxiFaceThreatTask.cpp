@@ -5,7 +5,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "StateTreeExecutionContext.h"
 
-/** Sets AIController's gameplay focus to the player's pawn. Clears the focus while the player has no pawn. Does nothing for a null AIController. */
 static void FocusOnPlayerPawn(AAIController* const AIController)
 {
 	if (AIController != nullptr)

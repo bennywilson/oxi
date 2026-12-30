@@ -19,8 +19,8 @@ struct FOxiMoveToCoverTaskInstanceData
 	TObjectPtr<AAIController> AIController = nullptr;
 
 	/**
-	 * Picks the spot that hides the soldier best with no regard for range, peek or the current spot. With the threat within the
-	 * profile's StrafeMoveDistance, spots straight away from it score lower.
+	 * Flees to cover. The search ignores range, peek, the current spot and the squad area. With the threat within StrafeMoveDistance,
+	 * spots straight away from it score lower.
 	 */
 	UPROPERTY(EditAnywhere, Category = Parameter)
 	bool bFlee = false;
@@ -37,7 +37,7 @@ struct FOxiMoveToCoverTaskInstanceData
 	/** Fires at the threat while strafing. */
 	bool bFireWhileMoving = false;
 
-	/** Time since the state entered at which the next shot on the move fires (s). */
+	/** ElapsedTime at which the next moving shot fires (s). */
 	float NextShotTime = 0.0f;
 
 	/** MaxWalkSpeed of the soldier's movement component before strafing (cm/s). */
@@ -49,17 +49,18 @@ struct FOxiMoveToCoverTaskInstanceData
 	/** Dash legs left before walking the rest. 0 once walking. */
 	int32 DashLegsLeft = 0;
 
-	/** Time since the state entered at which the next dash leg goes (s). */
+	/** ElapsedTime at which the next dash leg goes (s). */
 	float NextDashTime = 0.0f;
 };
 
 /**
- * Reserves a cover spot and walks the soldier to it. With a threat a fresh cover search picks the spot, weighted by bFlee or the
- * squad area. Without a threat the cover component's best spot wins. A spot on the soldier's own cover within side step range
- * (350 cm) is reached by strafing while facing the threat. With the threat within the profile's StrafeMoveDistance the soldier
- * strafes facing the threat and fires along the way. Beyond side step range the soldier dashes part of the way first when fleeing,
- * when the walk takes longer than the profile's HopMinWalkTime, or when the threat sees a quarter or more of the path.
- * Succeeds on arrival in the hide pose. Fails without a spot, a reservation or a path.
+ * Reserves a cover spot and moves the soldier to it. With a threat, a fresh cover search picks the spot for bFlee or the squad
+ * area. Without a threat, the cover component's best spot wins.
+ * - A side step to a spot on the soldier's own cover within 350 cm strafes facing the threat.
+ * - Within StrafeMoveDistance of the threat, the soldier strafes facing the threat and fires when bFireWhileStrafing is set.
+ * - Beyond 350 cm, the soldier first dashes part of the way when fleeing, when the walk takes longer than CoverDashMinWalkTime or when
+ *   the threat sees more than a quarter of the path.
+ * Succeeds on arrival in the hide pose. Fails without a spot, a reservation or a path, or after 8 s.
  */
 USTRUCT(meta = (DisplayName = "Move To Cover", Category = "Oxi"))
 struct FOxiMoveToCoverTask : public FStateTreeAITaskBase
@@ -75,8 +76,8 @@ struct FOxiMoveToCoverTask : public FStateTreeAITaskBase
 
 private:
 	/**
-	 * Starts the walk to SpotLocation, strafing facing Threat when in range. Releases the soldier's cover and returns false without a path.
-	 * Soldier must not be null. A null Threat walks without facing it.
+	 * Starts the walk to SpotLocation. The soldier strafes facing Threat on a side step or within StrafeMoveDistance of Threat.
+	 * Returns false and releases the soldier's cover without a path. Soldier must not be null. Threat may be null.
 	 */
 	static bool StartWalkToSpot(FInstanceDataType& Data, class AOxiAICharacter* Soldier, APawn* Threat, const FVector& SpotLocation);
 };
@@ -90,21 +91,24 @@ struct FOxiFireBurstTaskInstanceData
 	UPROPERTY(EditAnywhere, Category = Context)
 	TObjectPtr<AAIController> AIController = nullptr;
 
-	/** Fires from where the soldier stands in the open pose, with no regard for the cover spot. */
+	/** Fires in the open pose from where the soldier stands and ignores the cover spot. */
 	UPROPERTY(EditAnywhere, Category = Parameter)
 	bool bPointBlank = false;
 
-	/** Waits for a squad shoot token before firing. Off for reactions, which fire at once. */
+	/** Takes a shoot token on entry and fails without one. */
 	UPROPERTY(EditAnywhere, Category = Parameter)
 	bool bNeedsShootToken = true;
 
 	/** Soldier holding a shoot token for this burst. Null without one. */
 	TWeakObjectPtr<const AActor> ShootTokenHolder;
 
+	/** Shots this burst fires. */
+	int32 BurstShots = 0;
+
 	/** Shots fired this burst. */
 	int32 ShotsFired = 0;
 
-	/** Time since the state entered at which the next shot fires (s). */
+	/** ElapsedTime at which the next shot fires (s). */
 	float NextShotTime = 0.0f;
 
 	/** Time since the state entered (s). */
@@ -112,11 +116,11 @@ struct FOxiFireBurstTaskInstanceData
 };
 
 /**
- * Faces the threat, raises the weapon and fires the profile's burst at where the threat was the profile's aim lag ago.
- * From cover the soldier fires over or around it. Entry needs a clear trace from the soldier's eyes to the threat's, or from cover a
- * peek point that sees the threat. The soldier counts as in cover within 75 cm of the held spot.
- * Succeeds after the burst or when the weapon needs a reload. Fails without a weapon, with a weapon that needs a reload,
- * without a view of the threat or without a needed shoot token.
+ * Faces the threat, raises the weapon and fires the profile's burst at where the threat was AimLag ago. At the held cover spot the
+ * soldier fires over crouch cover or leans around tall cover. Needs a clear trace from the soldier's eyes to the threat's eyes,
+ * or a peek point at the spot that sees the threat. Succeeds after the burst, when the weapon needs a reload or when the threat is
+ * gone. Fails on entry without a weapon, with a weapon that needs a reload, without a view of the threat or without a needed
+ * shoot token.
  */
 USTRUCT(meta = (DisplayName = "Fire Burst", Category = "Oxi"))
 struct FOxiFireBurstTask : public FStateTreeAITaskBase
@@ -169,7 +173,7 @@ struct FOxiHideTaskInstanceData
 	UPROPERTY(EditAnywhere, Category = Context)
 	TObjectPtr<AAIController> AIController = nullptr;
 
-	/** Succeeds after a random time between the profile's HideTimeMin and HideTimeMax. */
+	/** Succeeds after a random time between HideTimeMin and HideTimeMax, scaled by the squad posture. */
 	UPROPERTY(EditAnywhere, Category = Parameter)
 	bool bTimed = false;
 
@@ -181,8 +185,8 @@ struct FOxiHideTaskInstanceData
 };
 
 /**
- * Holds the hide pose for the soldier's cover type, or the open idle pose without cover, turned toward the threat.
- * Runs until the state exits, or with bTimed succeeds after the profile's hide time.
+ * Turns toward the threat and holds the hide pose for the soldier's cover type. Holds the open idle pose without cover.
+ * Runs until the state exits unless bTimed is set.
  */
 USTRUCT(meta = (DisplayName = "Hide", Category = "Oxi"))
 struct FOxiHideTask : public FStateTreeAITaskBase
@@ -213,20 +217,20 @@ struct FOxiRushTaskInstanceData
 	UPROPERTY(EditAnywhere, Category = Parameter, meta = (ClampMin = "0.0"))
 	float MaxTime = 2.5f;
 
-	/** Rolls the profile's PushWeight for the squad push and fails without it. */
+	/** Starts a push on entry with the soldier's push chance and fails when the push doesn't start. */
 	UPROPERTY(EditAnywhere, Category = Parameter)
 	bool bPush = false;
 
 	/** Time since the state entered (s). */
 	float ElapsedTime = 0.0f;
 
-	/** Holds the squad push this rush. */
+	/** This rush started a push and ends it on exit. */
 	bool bHoldsPush = false;
 
 	/** Dash legs left in the rush chain. 0 once running. */
 	int32 DashLegsLeft = 0;
 
-	/** Time since the state entered at which the next dash leg goes (s). */
+	/** ElapsedTime at which the next dash leg goes (s). */
 	float NextDashTime = 0.0f;
 
 	/** Side of the line to the threat the next leg turns to (1 or -1). */
@@ -234,11 +238,10 @@ struct FOxiRushTaskInstanceData
 };
 
 /**
- * Leaves cover and closes on the threat. With the profile's bCanDash and a dash charge the soldier holds still for the profile's
- * telegraph time, then dashes legs that zig-zag in. Each leg lands closer to the threat. The soldier runs when a leg finds no clear
- * landing or the chain ends short. Succeeds when a leg lands within StopDistance plus 100 cm of the threat, when the run comes
- * within StopDistance or stops, or after MaxTime.
- * Fails without a threat, or with bPush when the push roll or token fails.
+ * Leaves cover and closes on the threat. With bCanDash and a dash charge, the soldier holds still for DashTelegraphTime and then
+ * dashes legs that zig-zag toward the threat. The soldier runs the rest when a leg finds no clear landing or the legs run out.
+ * Succeeds within StopDistance of the threat (StopDistance + 100 cm after a dash), when the run stops or after MaxTime.
+ * Fails without a threat, or with bPush when the push doesn't start.
  */
 USTRUCT(meta = (DisplayName = "Rush", Category = "Oxi"))
 struct FOxiRushTask : public FStateTreeAITaskBase
@@ -269,13 +272,13 @@ struct FOxiStrafeTaskInstanceData
 	/** Time since the state entered (s). */
 	float ElapsedTime = 0.0f;
 
-	/** Time since the state entered at which the next strafe point is picked (s). */
+	/** ElapsedTime at which the next strafe point is picked (s). */
 	float NextMoveTime = 0.0f;
 
-	/** Time since the state entered at which the next moving shot goes (s). */
+	/** ElapsedTime at which the next moving shot fires (s). */
 	float NextShotTime = 0.0f;
 
-	/** Center of the leash, where the strafe started. */
+	/** Where the strafe started. Center of the leash. */
 	FVector Anchor = FVector::ZeroVector;
 
 	/** Side of the line to the threat the next strafe point lies on (1 or -1). */
@@ -289,10 +292,10 @@ struct FOxiStrafeTaskInstanceData
 };
 
 /**
- * Strafes in the open facing the threat. Holds the open idle pose until there is a threat.
- * Each point lies 2 to 4 m to a side, nudged toward the profile's preferred range
- * and kept within the profile's OpenLeashRadius of the start. Picks a new point at least every second and fires
- * moving shots with line of sight. Succeeds after the profile's OpenStrafeTime or when the weapon needs a reload.
+ * Strafes in the open facing the threat. Holds the open idle pose until there is a threat. Walks to a new point at least every
+ * second. Each point lies 2 to 4 m to one side, up to 3 m nearer the cover PreferredRange, and within OpenStrafeRadius of the start.
+ * Fires every StrafeShotInterval while the soldier sees the threat. Succeeds after OpenStrafeTime, when the weapon needs a reload
+ * or when the threat is gone.
  */
 USTRUCT(meta = (DisplayName = "Strafe", Category = "Oxi"))
 struct FOxiStrafeTask : public FStateTreeAITaskBase
@@ -352,14 +355,16 @@ struct FOxiPopOutTaskInstanceData
 	/** Time since the state entered (s). */
 	float ElapsedTime = 0.0f;
 
-	/** Landing beside cover the out dash goes to, checked on entry. */
+	/** Landing of the out dash, picked on entry. */
 	FVector Landing = FVector::ZeroVector;
 };
 
 /**
- * Out: on a roll of the profile's PopOutChance with two dash charges, holds still for the profile's telegraph time, then dashes
- * sideways from the held spot to a landing that sees the threat. Keeps the spot. Fails when the roll fails or no side sees the threat.
- * Back: dashes to the held spot, or walks there when the leg is blocked. Succeeds at the spot in the hide pose.
+ * Dashes out from the held cover spot to fire, or back to it with bBack. The soldier keeps the spot while out.
+ * Out: needs the soldier at the spot, two dash charges and a roll of PopOutChance. Holds still for DashTelegraphTime, then dashes
+ * up to PopOutDistance sideways to a landing that sees the threat. Fails when a need is unmet or neither side sees the threat.
+ * Back: dashes to the spot, or walks there when the leg is blocked. Succeeds at the spot in the hide pose. Fails when the walk
+ * stops short or takes longer than 3 s.
  */
 USTRUCT(meta = (DisplayName = "Pop Out", Category = "Oxi"))
 struct FOxiPopOutTask : public FStateTreeAITaskBase

@@ -19,7 +19,7 @@ enum class EOxiSoldierCheck : uint8
 	HasBetterSpot,
 	/** The soldier's weapon needs a reload. */
 	NeedsReload,
-	/** The threat is within push distance and reloading, without a dash charge, hurt or not aiming at the soldier, and a push is allowed. */
+	/** A push is allowed and the threat is within PushDistance while reloading, short of a dash charge, hurt or not aiming at the soldier. */
 	HasPushOpening,
 	/** The soldier noticed the threat, took a hit, or a squadmate's alert arrived. */
 	IsAlerted,
@@ -78,9 +78,11 @@ struct FOxiReactionConsiderationInstanceData
 };
 
 /**
- * Scores one reaction from the profile's base weight and the threat snapshot. SnapFire rises when the soldier is loaded and
- * facing the threat and the threat isn't aiming at the soldier. Flee rises when the soldier needs a reload, is hurt or is aimed at.
- * Rush rises when the threat reloads, is hurt or has no dash charge.
+ * Scores one reaction from the profile's base weight and the threat snapshot (0 to 1).
+ * - SnapFire rises when the soldier is loaded, faces the threat and isn't aimed at.
+ * - Flee rises when the soldier needs a reload, is hurt or is aimed at.
+ * - Rush rises when the threat reloads, is hurt or lacks a full dash charge.
+ * Flee and Rush also scale with the squad posture.
  */
 USTRUCT(meta = (DisplayName = "Reaction Weight", Category = "Oxi"))
 struct FOxiReactionConsideration : public FStateTreeConsiderationCommonBase

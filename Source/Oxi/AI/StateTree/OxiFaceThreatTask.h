@@ -19,8 +19,8 @@ struct FOxiFaceThreatTaskInstanceData
 };
 
 /**
- * Keeps the controller's gameplay focus on the player's pawn while the state is active. The pawn turns toward the focus
- * only if its movement component uses the controller's desired rotation. Runs until the state exits.
+ * Keeps the controller's gameplay focus on the player's pawn while the state is active and clears it on exit. Runs until the state exits.
+ * Turning the pawn requires bUseControllerDesiredRotation or bUseControllerRotationYaw.
  */
 USTRUCT(meta = (DisplayName = "Face Threat", Category = "Oxi"))
 struct FOxiFaceThreatTask : public FStateTreeAITaskBase

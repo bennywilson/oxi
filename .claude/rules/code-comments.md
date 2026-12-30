@@ -9,6 +9,7 @@ Comments read like API docs. Keep them short.
 - Use a line comment for why only when the code can't show it, such as an engine quirk or an ordering requirement.
 - Keep comments timeless. Don't narrate changes or history ("now", "used to", "previously", "for now").
 - Don't narrate or restate the code. Don't explain design rationale, plans, or features that don't exist yet.
+- Don't narrate engine code. State the requirement or hazard in one line and name the setting or function so the reader can look it up. Explain engine behavior only when a name alone can't lead the reader to it.
 - Don't mention other systems that happen to use the code.
 - Don't use gendered pronouns (he, she, his, her) for characters. Name the subject, such as "the soldier", or rephrase.
 - Match the file's existing style, for example `/** Fire Input Action */` on input properties.
@@ -20,3 +21,7 @@ Gold example:
 Guard clause:
 - Bad: `// If the pixel is too close to the camera, return early, since it's probably the gun.`
 - Good: `// Pixels nearer than NearDepth keep their color.`
+
+Engine dependency:
+- Bad: `// The controller aims its control rotation at the focus. The pawn turns to match through bUseControllerDesiredRotation (turns at RotationRate), which bOrientRotationToMovement overrides.`
+- Good: `// Turning the pawn requires bUseControllerDesiredRotation or bUseControllerRotationYaw.`

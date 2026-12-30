@@ -30,7 +30,7 @@ struct FOxiThreatSnapshot
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	float ClosingSpeed = 0.0f;
 
-	/** Inside the profile's point-blank distance, or inside its close distance while closing faster than its close speed. */
+	/** The threat is within ThreatPointBlankDistance, or within ThreatCloseDistance and closing faster than ThreatCloseSpeed. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	bool bIsClose = false;
 
@@ -42,11 +42,11 @@ struct FOxiThreatSnapshot
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	float AimAngle = 180.0f;
 
-	/** Time the enemy has stayed exposed inside the profile's aim angle (s). Drops to 0 when either stops. */
+	/** Time the enemy has stayed exposed within ThreatAimAngle of the threat's view (s). 0 while the enemy is hidden or outside the angle. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	float AimedTime = 0.0f;
 
-	/** AimedTime has reached the profile's aimed time. */
+	/** AimedTime has reached ThreatAimedTime. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	bool bIsAimedAt = false;
 
@@ -70,16 +70,17 @@ struct FOxiThreatSnapshot
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	bool bIsThreatReloading = false;
 
-	/** Time since the threat last aimed within the profile's ThreatAimAngle of the enemy, exposed or not, or since checks started (s). */
+	/** Time since the enemy was last within ThreatAimAngle of the threat's view (s). Ignores exposure. Counts from the first check before any aim. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Threat")
 	float TimeSinceAimedAt = 0.0f;
 };
 
 /**
  * Measures the threat to the controlled enemy every CheckInterval seconds and keeps the result in a snapshot.
- * The threat is the first player's pawn. Sends AI.Threat.Close or AI.Threat.DashLanding to the owner's State Tree when the threat
- * comes close or dashes to near the enemy. Rolls AI.Threat.Evade when the threat lands a hit after a quiet spell or holds its aim.
- * Until the enemy is alerted it sends only AI.Threat.Alerted and makes no squad reports.
+ * The threat is the first player's pawn. Sends AI.Threat.Close to the owner's State Tree when the threat comes close, and
+ * AI.Threat.DashLanding when the threat starts a dash that ends near the enemy. Rolls AI.Threat.Evade when the enemy becomes
+ * aimed at, or takes a hit more than ThreatJustHitTime after the previous one. Until the enemy is alerted it sends only
+ * AI.Threat.Alerted and makes no squad reports.
  */
 UCLASS(ClassGroup = (AI))
 class OXI_API UOxiThreatComponent : public UActorComponent
@@ -91,7 +92,7 @@ public:
 
 	/**
 	 * Starts checks on InEnemy with InProfile's thresholds. The first check runs after a random delay of up to one interval.
-	 * Only stops checks when either is null.
+	 * Starts no checks when either is null.
 	 */
 	void StartChecks(AOxiCharacter* InEnemy, const UOxiEnemyProfile* InProfile);
 
@@ -163,7 +164,7 @@ private:
 	/** World time of the latest reaction event (s). Negative before the first. */
 	double LastReactionTime = -1.0;
 
-	/** Distance within which the enemy notices a visible threat (cm). */
+	/** Distance within which the enemy notices a visible threat (cm). 0 alerts the enemy when checks start. */
 	float AlertRadius = 0.0f;
 
 	/** The enemy noticed the threat, took a hit, or a squadmate's alert arrived. */
@@ -182,8 +183,8 @@ private:
 	void SendReactionEvent(const FGameplayTag& Tag);
 
 	/**
-	 * Sends AI.Threat.Evade on a roll of the profile's EvadeChance. Skips it within the profile's EvadeCooldown,
-	 * near the enemy's held cover spot, or without a dash charge.
+	 * Sends AI.Threat.Evade on a roll of EvadeChance. Skips the roll before the enemy is alerted, within EvadeCooldown of the last
+	 * evade, at a cover spot, or when the enemy can't dash or lacks a full charge.
 	 */
 	void TrySendEvade();
 

@@ -12,8 +12,8 @@ class UOxiEnemyProfile;
 class UOxiThreatComponent;
 
 /**
- * Keeps an enemy's cover choice current. Re-checks the held spot every check and searches every spot each search interval,
- * or at once when the threat gains a clear line to the enemy. Sends AI.Cover events to the owner's State Tree.
+ * Keeps an enemy's cover choice current. Rates the held spot every CheckInterval and searches every spot every SearchInterval.
+ * A search also runs at once when the enemy becomes exposed to the threat. Sends AI.Cover events to the owner's State Tree.
  */
 UCLASS(ClassGroup = (AI))
 class OXI_API UOxiCoverComponent : public UActorComponent
@@ -24,8 +24,8 @@ public:
 	UOxiCoverComponent();
 
 	/**
-	 * Starts checks for InEnemy with InProfile's cover settings against InThreat's threat. The first check runs after a random delay.
-	 * Only stops checks when any of them is null.
+	 * Starts checks for InEnemy with InProfile's cover settings and the threat in InThreat's snapshot. The first check runs after a
+	 * random delay. Starts no checks when any argument is null.
 	 */
 	void StartChecks(AOxiCharacter* InEnemy, const UOxiEnemyProfile* InProfile, const UOxiThreatComponent* InThreat);
 
@@ -39,8 +39,10 @@ public:
 	const FOxiCoverSpotScore& GetBestScore() const { return BestScore; }
 
 	/**
-	 * Returns true when the best spot differs from the held spot and the enemy holds none, the held spot fails a gate, or the best
-	 * spot beats it by the switch margin once the enemy has stayed at the held spot for the settings' MinHoldTime.
+	 * Returns true when the best spot isn't the held spot and one of these holds:
+	 * - The enemy holds no spot.
+	 * - The held spot fails a gate.
+	 * - The enemy has stayed at the held spot for MinHoldTime and the best spot beats it by more than SwitchMargin.
 	 */
 	bool HasBetterSpot() const { return bHasBetterSpot; }
 
@@ -59,7 +61,7 @@ private:
 	// Seconds between checks of the held spot
 	static constexpr float CheckInterval = 0.25f;
 
-	// Seconds between searches while the threat stays hidden or exposed
+	// Seconds between searches. Becoming exposed to the threat starts a search at once.
 	static constexpr float SearchInterval = 1.0f;
 
 	/** Latest check of the held spot. */
@@ -93,7 +95,7 @@ private:
 	/** Threat snapshot's bIsExposed at the previous check. */
 	bool bWasThreatExposed = false;
 
-	/** World time at which the soldier last reached or changed the held spot (s). */
+	/** World time the enemy reached the held spot (s). */
 	double SpotReachedTime = 0.0;
 
 	FTimerHandle CheckTimerHandle;

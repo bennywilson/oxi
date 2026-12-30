@@ -15,17 +15,17 @@ namespace
 	// Largest offset between a target and the navmesh point under it (cm)
 	const FVector NavProjectExtent(50.0f, 50.0f, 150.0f);
 
-	// Height above the navmesh at which the capsule bottom lands. Covers the navmesh sitting below the floor (cm).
+	// Height of the landing capsule's bottom above the navmesh (cm). Clears floors that sit above the navmesh.
 	constexpr float LandingClearance = 10.0f;
 
-	// Largest gap between a navmesh raycast's stop and the landing that still counts as a clear path (cm)
+	// A navmesh raycast that stops within this 2D distance of the target still counts as a clear path (cm)
 	constexpr float PathTolerance = 30.0f;
 
 	// Shortest leg FindDashLeg tries (cm)
 	constexpr float MinLegLength = 150.0f;
 
 	TAutoConsoleVariable<FString> CVarForcedDash(TEXT("oxi.ai.dash"), TEXT(""),
-		TEXT("Forces an enemy dash pattern: off, rush, hop, evade or popout. Empty lets profiles decide."));
+		TEXT("Forces an enemy dash pattern: off, rush, cover, evade or popout. Empty lets profiles decide."));
 }
 
 EOxiForcedDash UOxiDashPlanner::GetForcedDash()
@@ -34,7 +34,7 @@ EOxiForcedDash UOxiDashPlanner::GetForcedDash()
 	static const TPair<const TCHAR*, EOxiForcedDash> Names[] = {
 		{ TEXT("off"), EOxiForcedDash::Off },
 		{ TEXT("rush"), EOxiForcedDash::Rush },
-		{ TEXT("hop"), EOxiForcedDash::Hop },
+		{ TEXT("cover"), EOxiForcedDash::CoverDash },
 		{ TEXT("evade"), EOxiForcedDash::Evade },
 		{ TEXT("popout"), EOxiForcedDash::PopOut },
 	};

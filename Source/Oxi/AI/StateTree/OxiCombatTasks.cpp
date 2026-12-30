@@ -23,16 +23,16 @@ namespace
 	// Distance from a cover spot that counts as arrived (cm)
 	constexpr float SpotArrivalDistance = 25.0f;
 
-	// Share of an arrival distance that a move's acceptance radius uses (0..1)
+	// Fraction of an arrival distance used as a move's acceptance radius (0 to 1)
 	constexpr float AcceptanceRadiusShare = 0.5f;
 
 	// Moves don't end early when the soldier's capsule overlaps the goal
 	constexpr bool bMoveStopsOnOverlap = false;
 
-	// Distance ahead of a cover spot that a soldier in it looks at (cm)
+	// Distance of the focal point ahead of a soldier at a cover spot (cm)
 	constexpr float SpotFacingDistance = 1000.0f;
 
-	// Angle off a cover spot's facing beyond which the soldier turns fully toward the threat (degrees)
+	// A threat farther than this angle off a cover spot's facing gets a full turn (degrees)
 	constexpr float FullTurnAngle = 90.0f;
 
 	// Largest turn from a spot's facing toward the threat while hiding or reloading (degrees)
@@ -44,25 +44,25 @@ namespace
 	// Largest turn from a spot's facing toward the threat while firing over crouch cover (degrees)
 	constexpr float CrouchFireMaxTurn = 180.0f;
 
-	// Largest distance to a spot on the same cover reached by a side step (cm)
+	// Farthest spot on the same cover that a side step reaches (cm)
 	constexpr float SideStepDistance = 350.0f;
 
 	// Walk speed during a side step (cm/s)
 	constexpr float SideStepSpeed = 250.0f;
 
-	// Score a flee spot straight away from a threat within the profile's StrafeMoveDistance loses
+	// Score a flee spot loses for lying straight away from a threat within StrafeMoveDistance
 	constexpr float StraightBackPenalty = 1.5f;
 
 	// Closest a dash leg lands to the threat, except a rush's last leg (cm)
 	constexpr float DashMinThreatDistance = 200.0f;
 
-	// Share of a cover path hidden from the threat below which the soldier dashes it (0..1)
-	constexpr float HopPathHiddenShare = 0.75f;
+	// A cover move dashes when less than this fraction of its path is hidden from the threat (0 to 1)
+	constexpr float CoverDashPathHiddenShare = 0.75f;
 
-	// Largest turn from the planned direction for a hop leg (degrees)
-	constexpr float HopMaxTurn = 40.0f;
+	// Largest turn from the planned direction for a cover dash leg (degrees)
+	constexpr float CoverDashMaxTurn = 40.0f;
 
-	// Largest turn from the planned direction for a rush leg. Lets the first leg step out from behind cover (degrees)
+	// Largest turn from the planned direction for a rush leg (degrees). Wide enough for the first leg to clear the soldier's cover.
 	constexpr float RushMaxTurn = 80.0f;
 
 	// Distance past the rush's StopDistance within which a dash landing ends the rush (cm)
@@ -74,7 +74,7 @@ namespace
 	// Dash charges a pop-out needs, one out and one back
 	constexpr float PopOutCharges = 2.0f;
 
-	// Longest walk back to cover after a blocked pop-out return (s)
+	// Longest walk back to the spot when the pop-out return dash is blocked (s)
 	constexpr float PopBackWalkTime = 3.0f;
 
 	// Range of the sideways step to each open strafe point (cm)
@@ -189,7 +189,7 @@ namespace
 		return (ThreatComp != nullptr) ? ThreatComp->GetSnapshot().Threat.Get() : nullptr;
 	}
 
-	// Sets Soldier's run blend from the sideways share of Soldier's velocity. Strafing right blends to 1. Soldier must not be null.
+	// Sets Soldier's run blend to the rightward share of its velocity (-1 to 1). Soldier must not be null.
 	void UpdateRunBlend(AOxiAICharacter* Soldier)
 	{
 		const FVector Velocity = Soldier->GetVelocity();
@@ -292,7 +292,7 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 		Query.Settings = Profile.CoverSettings;
 		if (Data.bFlee)
 		{
-			Query.Settings.RangeWeight = 0.0f;
+			Query.Settings.RangeFitWeight = 0.0f;
 			Query.Settings.PeekWeight = 0.0f;
 			Query.Settings.StickinessWeight = 0.0f;
 			const bool bThreatNear = FVector::Dist2D(Soldier->GetActorLocation(), Threat->GetActorLocation()) <= Profile.StrafeMoveDistance;
@@ -306,7 +306,7 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 		const int32 BestIndex = AIManager->FindCoverSpot(Query, Scores);
 		Best = Scores.IsValidIndex(BestIndex) ? Scores[BestIndex] : FOxiCoverSpotScore();
 
-		// The fresh search replaces the cover component's last answer until its next check, even when it finds nothing.
+		// This search supersedes the cover component's better spot until the component's next check, even when it finds no spot.
 		CoverComp->ClearBetterSpot();
 	}
 
@@ -333,16 +333,16 @@ EStateTreeRunStatus FOxiMoveToCoverTask::EnterState(FStateTreeExecutionContext& 
 
 	Data.bSameCover = bSameCover;
 	const float WalkTime = SpotDistance / FMath::Max(Soldier->GetCharacterMovement()->MaxWalkSpeed, 1.0f);
-	const bool bWantsHop = Data.bFlee || Best.Path < HopPathHiddenShare || WalkTime > Profile.HopMinWalkTime
-		|| UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::Hop;
-	const bool bHop = SpotDistance > SideStepDistance && GetReadyDash(Soldier) != nullptr && bWantsHop && TryStartDashChain(Soldier);
+	const bool bWantsCoverDash = Data.bFlee || Best.HiddenPath < CoverDashPathHiddenShare || WalkTime > Profile.CoverDashMinWalkTime
+		|| UOxiDashPlanner::GetForcedDash() == EOxiForcedDash::CoverDash;
+	const bool bCoverDash = SpotDistance > SideStepDistance && GetReadyDash(Soldier) != nullptr && bWantsCoverDash && TryStartDashChain(Soldier);
 	if (Data.bFlee)
 	{
 		Soldier->ReportToSquad(EOxiSquadReport::FallingBack);
 	}
-	if (bHop)
+	if (bCoverDash)
 	{
-		Data.DashLegsLeft = Profile.HopDashLegs;
+		Data.DashLegsLeft = Profile.CoverDashLegs;
 		Data.NextDashTime = Profile.DashTelegraphTime;
 		Soldier->StartDashTelegraph();
 		Data.AIController->StopMovement();
@@ -421,7 +421,7 @@ EStateTreeRunStatus FOxiMoveToCoverTask::Tick(FStateTreeExecutionContext& Contex
 		Leg.Length = ToSpot.Size2D();
 		Leg.Threat = Threat;
 		Leg.MinThreatDistance = DashMinThreatDistance;
-		Leg.MaxTurn = HopMaxTurn;
+		Leg.MaxTurn = CoverDashMaxTurn;
 		UOxiDashAbility* const Dash = GetReadyDash(Soldier);
 		const bool bDashed = Dash != nullptr && DashLeg(Soldier, Dash, Leg);
 		Data.DashLegsLeft = bDashed ? Data.DashLegsLeft - 1 : 0;
@@ -536,7 +536,9 @@ EStateTreeRunStatus FOxiFireBurstTask::EnterState(FStateTreeExecutionContext& Co
 		Data.AIController->SetFocus(Threat, EAIFocusPriority::Gameplay);
 		Soldier->SetSoldierAnimState(GetOpenPoseAnimState(EPose::Fire));
 	}
-	Data.NextShotTime = Soldier->GetProfile()->BurstRaiseTime;
+	const UOxiEnemyProfile* const Profile = Soldier->GetProfile();
+	Data.BurstShots = FMath::RandRange(Profile->BurstShotsMin, FMath::Max(Profile->BurstShotsMin, Profile->BurstShotsMax));
+	Data.NextShotTime = Profile->BurstRaiseTime;
 	return EStateTreeRunStatus::Running;
 }
 
@@ -563,7 +565,7 @@ EStateTreeRunStatus FOxiFireBurstTask::Tick(FStateTreeExecutionContext& Context,
 
 	Data.ShotsFired++;
 	Data.NextShotTime += Profile->ShotInterval;
-	return (Data.ShotsFired >= Profile->BurstShots) ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Running;
+	return (Data.ShotsFired >= Data.BurstShots) ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Running;
 }
 
 void FOxiFireBurstTask::ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
@@ -1014,9 +1016,9 @@ namespace
 		{
 			FVector Target = Location + Right * Sign * FMath::FRandRange(StrafeStepMin, StrafeStepMax) + Radial;
 			const FVector FromAnchor = (Target - Data.Anchor) * FVector(1.0f, 1.0f, 0.0f);
-			if (FromAnchor.Size() > Profile->OpenLeashRadius)
+			if (FromAnchor.Size() > Profile->OpenStrafeRadius)
 			{
-				Target = Data.Anchor + FromAnchor.GetSafeNormal() * Profile->OpenLeashRadius;
+				Target = Data.Anchor + FromAnchor.GetSafeNormal() * Profile->OpenStrafeRadius;
 			}
 
 			FNavLocation NavTarget;
