@@ -45,7 +45,7 @@ struct FOxiMoveToCoverTaskInstanceData
 	/** TargetSpot belongs to the cover the soldier held when the state was entered. */
 	bool bSameCover = false;
 
-	/** Dash legs left before StartMoveToSpot takes over. */
+	/** Dash legs left before TryStartMoveToSpot takes over. */
 	int32 DashLegsLeft = 0;
 
 	/** ElapsedTime at which the next dash leg goes (s). */
@@ -59,6 +59,7 @@ struct FOxiMoveToCoverTaskInstanceData
  * - Beyond 350 cm, the soldier first dashes part of the way when fleeing, when the walk takes longer than CoverDashMinWalkTime or when
  *   the threat sees more than a quarter of the path.
  * Succeeds on arrival in the hide pose. Fails without a threat, a spot, a reservation or a path, or after 8 s.
+ * On exit, releases the held spot unless the soldier is at it. See AOxiCharacter::IsAtCoverSpot.
  */
 USTRUCT(meta = (DisplayName = "Move To Cover", Category = "Oxi"))
 struct FOxiMoveToCoverTask : public FStateTreeAITaskBase
@@ -75,9 +76,9 @@ struct FOxiMoveToCoverTask : public FStateTreeAITaskBase
 private:
 	/**
 	 * Starts the move to SpotLocation. The soldier runs there, or strafes facing Threat on a side step or within StrafeMoveDistance of Threat.
-	 * Returns false and releases the soldier's cover without a path.
+	 * Returns false without a path.
 	 */
-	static bool StartMoveToSpot(FInstanceDataType& Data, class AOxiAICharacter* Soldier, APawn* Threat, const FVector& SpotLocation);
+	static bool TryStartMoveToSpot(FInstanceDataType& OutData, class AOxiAICharacter* Soldier, APawn* Threat, const FVector& SpotLocation);
 };
 
 USTRUCT()
@@ -248,8 +249,8 @@ struct FOxiRushTask : public FStateTreeAITaskBase
 	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
 
 private:
-	/** Starts the run at Threat. */
-	static bool StartRun(FInstanceDataType& Data, class AOxiAICharacter* Soldier, APawn* Threat);
+	/** Starts the run at Threat. Returns false without a path. */
+	static bool TryStartRun(FInstanceDataType& OutData, class AOxiAICharacter* Soldier, APawn* Threat);
 };
 
 USTRUCT()
@@ -300,7 +301,7 @@ struct FOxiStrafeTask : public FStateTreeAITaskBase
 
 private:
 	/** Sets Anchor to Soldier's location, sets the strafe speed and faces Threat. Soldier and Threat must not be null. */
-	static void StartStrafe(FInstanceDataType& Data, class AOxiAICharacter* Soldier, APawn* Threat);
+	static void StartStrafe(FInstanceDataType& OutData, class AOxiAICharacter* Soldier, APawn* Threat);
 };
 
 USTRUCT()

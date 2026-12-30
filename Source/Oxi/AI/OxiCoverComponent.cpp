@@ -58,6 +58,7 @@ void UOxiCoverComponent::ClearResults()
 	CurrentScore = FOxiCoverSpotScore();
 	BestScore = FOxiCoverSpotScore();
 	bHasBetterSpot = false;
+	ReachedSpot.Reset();
 	SearchScores.Reset();
 	LastSearchTime = -1.0;
 	bWasThreatExposed = false;
@@ -79,7 +80,7 @@ void UOxiCoverComponent::RunCheck()
 	Query.Settings = Profile->CoverSettings;
 	if (const AOxiSquad* const Squad = Soldier->GetSquad())
 	{
-		Squad->GetArea(Soldier, Query.AreaCenter, Query.AreaRadius);
+		Squad->TryGetArea(Soldier, Query.AreaCenter, Query.AreaRadius);
 	}
 
 	const bool bWasCompromised = CurrentScore.Spot != nullptr && CurrentScore.Reject != EOxiCoverReject::None;
@@ -94,9 +95,10 @@ void UOxiCoverComponent::RunCheck()
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (Soldier->IsAtCoverSpot() == false || CurrentScore.Spot != HeldSpot)
+	if (Soldier->IsAtCoverSpot() == false || ReachedSpot != HeldSpot)
 	{
 		SpotReachedTime = Now;
+		ReachedSpot = HeldSpot;
 	}
 
 	const bool bThreatBecameExposed = Snapshot.bIsExposed && bWasThreatExposed == false;

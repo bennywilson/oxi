@@ -90,6 +90,7 @@ void AOxiAIController::OnUnPossess()
 
 	ThreatComponent->StopChecks();
 	CoverComponent->StopChecks();
+	StateTreeComponent->StopLogic(TEXT("Unpossessed"));
 
 	Super::OnUnPossess();
 }

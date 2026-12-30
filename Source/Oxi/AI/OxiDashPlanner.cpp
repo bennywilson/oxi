@@ -21,7 +21,7 @@ namespace
 	// A navmesh raycast that stops within this 2D distance of the target still counts as a clear path (cm)
 	constexpr float PathTolerance = 30.0f;
 
-	// Shortest leg FindDashLeg tries (cm)
+	// Shortest leg TryFindDashLeg tries (cm)
 	constexpr float MinLegLength = 150.0f;
 
 	TAutoConsoleVariable<FString> CVarForcedDash(TEXT("oxi.ai.dash"), TEXT(""),
@@ -48,7 +48,7 @@ EOxiForcedDash UOxiDashPlanner::GetForcedDash()
 	return EOxiForcedDash::None;
 }
 
-bool UOxiDashPlanner::FindDashLeg(const ACharacter* Dasher, const FOxiDashLegQuery& Query, FVector& OutLanding)
+bool UOxiDashPlanner::TryFindDashLeg(const ACharacter* Dasher, const FOxiDashLegQuery& Query, FVector& OutLanding)
 {
 	const FVector Forward = Query.Direction.GetSafeNormal2D();
 	if (Dasher == nullptr || Forward.IsNearlyZero())

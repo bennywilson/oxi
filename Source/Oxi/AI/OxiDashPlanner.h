@@ -44,7 +44,7 @@ enum class EOxiDashLegReject : uint8
 	NotCloser,
 };
 
-/** What FindDashLeg looks for. */
+/** What TryFindDashLeg looks for. */
 struct FOxiDashLegQuery
 {
 	/** Direction the leg heads in 2D. */
@@ -88,7 +88,7 @@ public:
 	 * Query.bMustCloseOnThreat. Tries 1, 0.75 and 0.5 times Query.Length and skips lengths under 150 cm. At each length, tries turns
 	 * in 20 degree steps up to Query.MaxTurn, smallest first. Returns false for a null Dasher.
 	 */
-	static bool FindDashLeg(const ACharacter* Dasher, const FOxiDashLegQuery& Query, FVector& OutLanding);
+	static bool TryFindDashLeg(const ACharacter* Dasher, const FOxiDashLegQuery& Query, FVector& OutLanding);
 
 	/** Returns the pattern oxi.ai.dash forces. None for an empty or unknown value. */
 	static EOxiForcedDash GetForcedDash();

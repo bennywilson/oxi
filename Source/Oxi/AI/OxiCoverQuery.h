@@ -173,7 +173,7 @@ struct FOxiCoverSpotScore
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	float StraightBack = 0.0f;
 
-	/** Navigation path length to the spot. Straight-line distance until the path is checked (cm). */
+	/** Navigation path length to the spot. 2D straight-line distance until the path is checked (cm). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cover")
 	float PathLength = 0.0f;
 

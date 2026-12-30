@@ -13,9 +13,12 @@ class AAIController;
 UENUM()
 enum class EOxiSoldierCheck : uint8
 {
-	/** The soldier holds a cover spot that passes every cover gate. */
+	/** The soldier stands at a held cover spot that passes every cover gate. See AOxiCharacter::IsAtCoverSpot. */
 	HoldsSafeSpot,
-	/** The soldier's cover component found a better spot. See UOxiCoverComponent::HasBetterSpot. */
+	/**
+	 * The soldier's cover component found a better spot, or the soldier holds a spot and stands away from it.
+	 * See UOxiCoverComponent::HasBetterSpot and AOxiCharacter::IsAtCoverSpot.
+	 */
 	HasBetterSpot,
 	/** The soldier's weapon needs a reload. */
 	NeedsReload,

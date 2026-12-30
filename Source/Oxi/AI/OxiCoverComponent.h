@@ -8,6 +8,7 @@
 #include "OxiCoverComponent.generated.h"
 
 class AOxiAICharacter;
+class UOxiCoverSpotComponent;
 class UOxiEnemyProfile;
 class UOxiThreatComponent;
 
@@ -92,8 +93,11 @@ private:
 	/** Threat snapshot's bIsExposed at the previous check. */
 	bool bWasThreatExposed = false;
 
-	/** World time the soldier reached the held spot (s). */
+	/** World time the soldier reached ReachedSpot (s). */
 	double SpotReachedTime = 0.0;
+
+	/** Held spot at the latest check. SpotReachedTime belongs to this spot. */
+	TWeakObjectPtr<const UOxiCoverSpotComponent> ReachedSpot;
 
 	FTimerHandle CheckTimerHandle;
 };

@@ -19,7 +19,7 @@ namespace
 	// Divisor that brings raw reaction scores into 0 to 1. State Tree clamps consideration scores to this range.
 	constexpr float ReactionScoreDivisor = 6.0f;
 
-	// Returns true when Soldier + AI Manager can push.
+	// Returns true when Soldier may start a push on the threat in Snapshot. Soldier must not be null.
 	bool HasPushOpening(const AOxiAICharacter* Soldier, const FOxiThreatSnapshot& Snapshot)
 	{
 		const UOxiEnemyProfile* const Profile = Soldier->GetProfile();
@@ -69,10 +69,11 @@ bool FOxiSoldierCondition::TestCondition(FStateTreeExecutionContext& Context) co
 	switch (Check)
 	{
 	case EOxiSoldierCheck::HoldsSafeSpot:
-		bResult = CoverComp->GetCurrentScore().Spot != nullptr && CoverComp->GetCurrentScore().Reject == EOxiCoverReject::None;
+		bResult = Soldier->IsAtCoverSpot() && CoverComp->GetCurrentScore().Spot != nullptr
+			&& CoverComp->GetCurrentScore().Reject == EOxiCoverReject::None;
 		break;
 	case EOxiSoldierCheck::HasBetterSpot:
-		bResult = CoverComp->HasBetterSpot();
+		bResult = CoverComp->HasBetterSpot() || (Soldier->GetCurrentCoverSpot() != nullptr && Soldier->IsAtCoverSpot() == false);
 		break;
 	case EOxiSoldierCheck::NeedsReload:
 		bResult = NeedsReload(Soldier);

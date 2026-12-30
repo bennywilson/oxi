@@ -208,7 +208,7 @@ bool AOxiCharacter::IsAtCoverSpot() const
 /**
  *
  */
-bool AOxiCharacter::AcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot)
+bool AOxiCharacter::TryAcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot)
 {
 	ReleaseCover();
 
@@ -386,14 +386,6 @@ void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickTy
 
 	// After Super::TickActor, so the Blueprint's UpdateADS has already placed the spring arm this frame.
 	UpdateADSSightAlignment(DeltaTime);
-
-	//
-	FRotator Rot = this->GetController()->K2_GetActorRotation();
-	Rot.Yaw += 0.1;
-	const FQuat CurActorRot = FQuat(GetActorRotation());
-	const FQuat NewActorRot = FQuat(GetActorRotation() + FRotator(0.0, 1.0, 0.0));
-	this->GetController()->K2_SetActorRotation(Rot, false);
-//	FirstPersonCameraComponent->SetWorldRotation(NewActorRot., false, nullptr, ETeleportType::None);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -813,7 +805,7 @@ void AOxiPlayerController::UpdateAutoAim(const float DT)
 	static int Target = 0;
 //	for (auto Bone : TargetBones)
 	{
-		auto Bone = TargetBones[Target%2];
+		const FName Bone = TargetBones[Target%2];
 
 		if (PrevEnemy != Enemy) {
 			PrevEnemy = Enemy;

@@ -90,11 +90,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float ReloadTime = 2.0f;
 
-	/** Shortest time a timed Hide holds before the enemy peeks (s). */
+	/** Shortest time a timed Hide holds before the enemy peeks (s). The squad posture's Hide scale multiplies the rolled time. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float HideTimeMin = 1.0f;
 
-	/** Longest time a timed Hide holds before the enemy peeks (s). Values below HideTimeMin act as HideTimeMin. */
+	/**
+	 * Longest time a timed Hide holds before the enemy peeks (s). Values below HideTimeMin act as HideTimeMin.
+	 * The squad posture's Hide scale multiplies the rolled time.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float HideTimeMax = 2.0f;
 

@@ -25,9 +25,12 @@ float AngleDelta(float Cur, float Prev)
 	Cur = NormalizeAngle(Cur);
 	Prev = NormalizeAngle(Prev);
 	const float Delta = Cur - Prev;
-	if (Delta >= 180.f) {
+	if (Delta >= 180.f)
+	{
 		return Delta - 360.f;
-	} else if (Delta < -180.f) {
+	}
+	else if (Delta < -180.f)
+	{
 		return Delta + 360.f;
 	}
 

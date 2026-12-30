@@ -9,6 +9,7 @@
 #include "AI/OxiEnemyProfile.h"
 #include "AI/OxiThreatComponent.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "OxiWeapon.h"
 #include "VisualLogger/VisualLogger.h"
 
 namespace
@@ -288,7 +289,7 @@ void AOxiSquad::UpdateAreas(const AActor* Threat)
 /**
  *
  */
-bool AOxiSquad::GetArea(const AActor* Member, FVector& OutCenter, float& OutRadius) const
+bool AOxiSquad::TryGetArea(const AActor* Member, FVector& OutCenter, float& OutRadius) const
 {
 	const FVector* const Center = (Member != nullptr) ? AreaCenters.Find(Member) : nullptr;
 	if (Center == nullptr)
@@ -433,10 +434,12 @@ void AOxiSquad::RequestCoverFire(const AOxiCharacter* Reporter)
 		}
 
 		const UOxiCoverSpotComponent* const Spot = AIMember->GetCurrentCoverSpot();
+		const AOxiWeapon* const Weapon = AIMember->GetWeapon();
 		const bool bHolding = AIMember->IsAtCoverSpot() && AIMember->GetVelocity().Size2D() < HoldingSpeed;
 		const bool bSeesThreat = ThreatComp->GetSnapshot().bHasLineOfSight || (Spot != nullptr && Spot->GetPeekVisibilityToTarget() > 0.0f);
+		const bool bCanFire = Weapon != nullptr && Weapon->NeedsReload() == false;
 		const float Distance = FVector::Dist2D(AIMember->GetActorLocation(), Reporter->GetActorLocation());
-		if (bHolding && bSeesThreat && Distance < BestDistance)
+		if (bHolding && bSeesThreat && bCanFire && Distance < BestDistance)
 		{
 			BestDistance = Distance;
 			BestMember = AIMember;

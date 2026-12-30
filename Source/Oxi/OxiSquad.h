@@ -91,7 +91,7 @@ public:
 	void Report(AOxiCharacter* Member, const EOxiSquadReport SquadReport);
 
 	/** Fills the area on the arc around the threat that Member's cover search rewards. Returns false when Member has none or is null. */
-	bool GetArea(const AActor* Member, FVector& OutCenter, float& OutRadius) const;
+	bool TryGetArea(const AActor* Member, FVector& OutCenter, float& OutRadius) const;
 
 	/** Returns true while Member holds the squad's cover-me order. */
 	bool IsCovering(const AActor* Member) const;
@@ -104,13 +104,12 @@ private:
 
 	/**
 	 * Gives each living member an area on an arc around Threat at the member's preferred range, in bearing order.
-	 * Threat must not be null.
 	 */
 	void UpdateAreas(const AActor* Threat);
 
 	/**
-	 * Sends AI.Squad.CoverMe to the alerted squadmate nearest Reporter that holds a cover spot and sees the threat.
-	 * Does nothing while an earlier cover-me order lasts. Reporter must not be null.
+	 * Sends AI.Squad.CoverMe to the alerted squadmate nearest Reporter that holds a cover spot, sees the threat and has a loaded weapon.
+	 * Does nothing while an earlier cover-me order lasts.
 	 */
 	void RequestCoverFire(const AOxiCharacter* Reporter);
 

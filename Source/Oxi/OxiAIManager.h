@@ -155,8 +155,8 @@ public:
 	int32 FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCoverSpotScore>& OutScores) const;
 
 	/**
-	 * Scores Spot on Cover for Query without the navigation path check, so Path stays 1. Query must have a querier and a threat.
-	 * Returns a null Spot when Cover or Spot is null.
+	 * Scores Spot on Cover for Query without the navigation path check. HiddenPath stays 1 and Closeness uses the 2D straight-line
+	 * distance. Query must have a querier and a threat. Returns a null Spot when Cover or Spot is null.
 	 */
 	FOxiCoverSpotScore RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover* Cover, UOxiCoverSpotComponent* Spot) const;
 
@@ -166,17 +166,17 @@ public:
 	/** Returns Shooter's shoot token. */
 	void ReleaseShootToken(const AActor* Shooter);
 
-	/** Returns true when no other enemy is pushing and Pusher's push cooldown has passed. */
-	bool CanPush(const AActor* Pusher) const;
+	/** Returns true when no other enemy is pushing and InPusher's push cooldown has passed. */
+	bool CanPush(const AActor* InPusher) const;
 
 	/**
-	 * Starts a push for Pusher with chance Weight (0..1) when CanPush allows. Returns true when the push starts.
+	 * Starts a push for InPusher with chance Weight (0..1) when CanPush allows. Returns true when the push starts.
 	 * The next roll waits Cooldown after a push or RetryTime after a miss (s).
 	 */
-	bool TryStartPush(const AActor* Pusher, const float Weight, const float Cooldown, const float RetryTime);
+	bool TryStartPush(const AActor* InPusher, const float Weight, const float Cooldown, const float RetryTime);
 
-	/** Ends Pusher's push. */
-	void EndPush(const AActor* Pusher);
+	/** Ends InPusher's push. */
+	void EndPush(const AActor* InPusher);
 
 	/** Lets Dasher start a dash chain when none started level-wide within oxi.ai.dashgap seconds. Returns true when granted. */
 	bool TryStartDashChain(const AActor* Dasher);
@@ -220,7 +220,7 @@ private:
 	/** Enemies holding a shoot token. */
 	TArray<TWeakObjectPtr<const AActor>> ShootTokenHolders;
 
-	/** Returns the AI pushing if there is one. */
+	/** AI that is pushing. Null when no push is active. */
 	TWeakObjectPtr<const AActor> Pusher;
 
 	/** World time before which each enemy may not start a push (s). */

@@ -80,12 +80,6 @@ bool UOxiDestructibleComponent::InitDestructibleComponent(UStaticMeshComponent* 
 
 	}
 
-	if (DestructibleMeshComponent == nullptr)
-	{
-		static int BreakHere = 0;
-		BreakHere++;
-	}
-	
 	return true;
 }
 
@@ -169,7 +163,7 @@ float UOxiDestructibleComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
 		if (BodyKnockOffFX.Num() > 0)
 		{
 			const int FXIdx = FMath::RandRange(0, BodyKnockOffFX.Num() - 1);
-			auto FXToPlay = BodyKnockOffFX[FXIdx];
+			const TSubclassOf<AActor> FXToPlay = BodyKnockOffFX[FXIdx];
 			if (FXToPlay != nullptr)
 			{
 				FTransform DamageLoc;
@@ -309,7 +303,7 @@ float UOxiDestructibleComponent::TakeDamage(const FOxiDamageInfo& DamageInfo)
 /**
  *
  */
-void UOxiDestructibleComponent::DisablePhysicsOnBodies(const TArray<int>& BodyList, bool ShouldEnableResponse)
+void UOxiDestructibleComponent::DisablePhysicsOnBodies(const TArray<int32>& BodyList)
 {
 	BodiesToSkip = BodyList;
 }

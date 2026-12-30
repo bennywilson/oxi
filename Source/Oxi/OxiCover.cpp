@@ -24,8 +24,10 @@ void UOxiCoverSpotComponent::BeginPlay()
 	// .707105 0.707108 0
 
 
-	LeanLeftWorldFirePoint = CoverSpotLocation + ShootHeight + CoverSpotPerp * ShootRightDistFromCoverSpot + FVector(CoverSpotDirection.X, CoverSpotDirection.Y, 0.0f) * ShootForwardDistFromCoverSpot;
-	LeanRightWorldFirePoint = CoverSpotLocation + ShootHeight + -CoverSpotPerp * ShootRightDistFromCoverSpot + FVector(CoverSpotDirection.X, CoverSpotDirection.Y, 0.0f) * ShootForwardDistFromCoverSpot;
+	LeanLeftWorldFirePoint = CoverSpotLocation + ShootHeight + CoverSpotPerp * ShootRightDistFromCoverSpot
+		+ FVector(CoverSpotDirection.X, CoverSpotDirection.Y, 0.0f) * ShootForwardDistFromCoverSpot;
+	LeanRightWorldFirePoint = CoverSpotLocation + ShootHeight + -CoverSpotPerp * ShootRightDistFromCoverSpot
+		+ FVector(CoverSpotDirection.X, CoverSpotDirection.Y, 0.0f) * ShootForwardDistFromCoverSpot;
 	OverTopWorldFirePoint = CoverSpotLocation + OverTopShootHeight
 		+ FVector(CoverSpotDirection.X, CoverSpotDirection.Y, 0.0f) * OverTopForwardDistFromCoverSpot;
 
@@ -173,7 +175,7 @@ void AOxiCover::UpdateVisTraces()
 	const bool bDebugDraw = CoverDebug == 0 || CoverDebug == CoverIndex;
 
 	UOxiAIManager* const AIMgr = GetOxiAIManager(this);
-	auto PlayerList = AIMgr->GetPlayerList();
+	const TArray<AOxiFirstPersonCharacter*> PlayerList = AIMgr->GetPlayerList();
 	if (PlayerList.Num() == 0)
 	{
 		return;
@@ -189,7 +191,7 @@ void AOxiCover::UpdateVisTraces()
 	{
 		UOxiCoverSpotComponent* const CurCoverSpot = CoverSpots[iCoverSpot];
 		TArray<FDebugTraceData>& DebugTraceDataList = CurCoverSpot->GetDebugTraceDataList();
-		auto& VisibilityTraces = CurCoverSpot->GetVisibilityHandles();
+		TArray<FTraceHandle>& VisibilityTraces = CurCoverSpot->GetVisibilityHandles();
 		if (VisibilityTraces.Num() == 0)
 		{
 			if (bDebugDraw && (CoverSpotDebug == 0 || CoverSpotDebug - 1 == iCoverSpot))
@@ -365,7 +367,8 @@ void AOxiCover::DebugDrawCoverInfo()
 		const FVector CoverSpotDirection = CoverSpot->GetComponentRotation().Vector();
 
 		DrawDebugSphere(GetWorld(), CoverSpotLocation, DebugSphereRadius, 16, FColor::Green);
-		DrawDebugDirectionalArrow(GetWorld(), CoverSpotLocation, CoverSpotLocation + CoverSpotDirection * DebugArrowLength, DebugArrowSize, FColor::Red, false, -1.0f, 0, DebugArrowThickness);
+		DrawDebugDirectionalArrow(GetWorld(), CoverSpotLocation, CoverSpotLocation + CoverSpotDirection * DebugArrowLength, DebugArrowSize,
+			FColor::Red, false, -1.0f, 0, DebugArrowThickness);
 
 		if (CoverDebug == 0)
 		{

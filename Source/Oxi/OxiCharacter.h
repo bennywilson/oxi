@@ -98,8 +98,8 @@ public:
 
 	TArray<FOxiVOData>& GetVOData() { return VOData; }
 
-	/** Releases the current cover, then takes Spot on Cover. */
-	bool AcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot);
+	/** Releases the current cover, then takes Spot on Cover. Returns false when Cover is null or refuses Spot. */
+	bool TryAcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot);
 
 	/** Frees the current cover and spot if one is held. */
 	UFUNCTION(BlueprintCallable)

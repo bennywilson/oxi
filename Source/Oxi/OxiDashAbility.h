@@ -19,7 +19,7 @@ struct FOxiDashSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.0", Units = "cm"))
 	float Distance = 500.0f;
 
-		/** How long the dash takes to cover Distance. */
+	/** How long the dash takes to cover Distance. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.01", Units = "s"))
 	float Duration = 0.1f;
 };

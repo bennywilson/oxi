@@ -43,7 +43,7 @@ public:
 	EOxiDestructibleType GetDestructibleType() const { return DestructibleType; }
 
 	UFUNCTION(BlueprintCallable, Category = "Oxi Damage")
-	void DisablePhysicsOnBodies(const TArray<int>& BodyList, bool ShouldEnableResponse);
+	void DisablePhysicsOnBodies(const TArray<int32>& BodyList);
 
 private:
 	virtual float TakeDamage(const FOxiDamageInfo& DamageInfo) override;

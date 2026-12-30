@@ -196,47 +196,48 @@ namespace
 			- Query.StraightBackPenalty * Score.StraightBack;
 	}
 
-	// Fills the terms and score of a spot that passed every gate. Rates distance by the straight line and leaves the path term at 1.
-	void ScoreCoverSpot(const FCoverSearchContext& Context, FOxiCoverSpotScore& Score)
+	// Fills the terms and score of a spot that passed every gate. Rates distance by the 2D straight line, which never exceeds the
+	// navigation path length, and leaves HiddenPath at 1.
+	void ScoreCoverSpot(const FCoverSearchContext& Context, FOxiCoverSpotScore& OutScore)
 	{
 		const FOxiCoverQuery& Query = Context.Query;
 		const FOxiCoverSettings& Settings = Query.Settings;
-		const FVector SpotLocation = Score.Spot->GetComponentLocation();
+		const FVector SpotLocation = OutScore.Spot->GetComponentLocation();
 		const float SearchDistance = FMath::Max(Settings.SearchDistance, 1.0f);
 		const float PreferredRange = FMath::Max(Settings.PreferredRange, 1.0f);
 		const float SpacingDistance = FMath::Max(Settings.SpacingDistance, 1.0f);
 
-		Score.PathLength = FVector::Dist(Context.QuerierLocation, SpotLocation);
-		Score.Closeness = 1.0f - FMath::Clamp(Score.PathLength / SearchDistance, 0.0f, 1.0f);
+		OutScore.PathLength = FVector::Dist2D(Context.QuerierLocation, SpotLocation);
+		OutScore.Closeness = 1.0f - FMath::Clamp(OutScore.PathLength / SearchDistance, 0.0f, 1.0f);
 
 		const float RangeError = FMath::Abs(FVector::Dist(Context.ThreatLocation, SpotLocation) - PreferredRange);
-		Score.RangeFit = 1.0f - FMath::Clamp(RangeError / PreferredRange, 0.0f, 1.0f);
+		OutScore.RangeFit = 1.0f - FMath::Clamp(RangeError / PreferredRange, 0.0f, 1.0f);
 
-		Score.HiddenPath = 1.0f;
+		OutScore.HiddenPath = 1.0f;
 
 		float NearestHeldDistance = SpacingDistance;
 		for (const FVector& HeldLocation : Context.HeldSpotLocations)
 		{
 			NearestHeldDistance = FMath::Min(NearestHeldDistance, FVector::Dist(HeldLocation, SpotLocation));
 		}
-		Score.Spacing = NearestHeldDistance / SpacingDistance;
+		OutScore.Spacing = NearestHeldDistance / SpacingDistance;
 
-		Score.Area = 1.0f;
+		OutScore.Area = 1.0f;
 		if (Query.AreaRadius > 0.0f)
 		{
 			const float AreaOverrun = FVector::Dist(Query.AreaCenter, SpotLocation) - Query.AreaRadius;
-			Score.Area = 1.0f - FMath::Clamp(AreaOverrun / Query.AreaRadius, 0.0f, 1.0f);
+			OutScore.Area = 1.0f - FMath::Clamp(AreaOverrun / Query.AreaRadius, 0.0f, 1.0f);
 		}
 
-		Score.Stickiness = (Score.Spot.Get() == Context.CurrentSpot) ? 1.0f : 0.0f;
-		Score.Peek = Score.Spot->GetPeekVisibilityToTarget();
+		OutScore.Stickiness = (OutScore.Spot.Get() == Context.CurrentSpot) ? 1.0f : 0.0f;
+		OutScore.Peek = OutScore.Spot->GetPeekVisibilityToTarget();
 
 		const FVector AwayFromThreat = (Context.QuerierLocation - Context.ThreatLocation).GetSafeNormal2D();
 		const float AwayDot = (SpotLocation - Context.QuerierLocation).GetSafeNormal2D() | AwayFromThreat;
 		const float StraightBackCos = FMath::Cos(FMath::DegreesToRadians(StraightBackAngle));
-		Score.StraightBack = FMath::Clamp((AwayDot - StraightBackCos) / (1.0f - StraightBackCos), 0.0f, 1.0f);
+		OutScore.StraightBack = FMath::Clamp((AwayDot - StraightBackCos) / (1.0f - StraightBackCos), 0.0f, 1.0f);
 
-		Score.Score = GetWeightedScore(Query, Score);
+		OutScore.Score = GetWeightedScore(Query, OutScore);
 	}
 
 	// Returns the index of the highest-scoring spot that passed every gate and Filter, or INDEX_NONE.
@@ -289,26 +290,27 @@ namespace
 		return (NumSamples > 0) ? static_cast<float>(NumHidden) / NumSamples : 1.0f;
 	}
 
-	// Finds the navigation path to Score's spot and re-scores it with the path's length and hidden share.
+	// Finds the navigation path to OutScore's spot and re-scores it with the path's length and hidden share.
 	// Rejects the spot as Unreachable when no full path exists. NavSys and NavData must not be null.
-	void CheckPath(const FCoverSearchContext& Context, UNavigationSystemV1* NavSys, const ANavigationData* NavData, FOxiCoverSpotScore& Score)
+	void CheckPath(const FCoverSearchContext& Context, UNavigationSystemV1* NavSys, const ANavigationData* NavData,
+		FOxiCoverSpotScore& OutScore)
 	{
-		const FPathFindingQuery PathQuery(Context.Query.Querier.Get(), *NavData, Context.QuerierLocation, Score.Spot->GetComponentLocation());
+		const FPathFindingQuery PathQuery(Context.Query.Querier.Get(), *NavData, Context.QuerierLocation, OutScore.Spot->GetComponentLocation());
 		const FPathFindingResult Result = NavSys->FindPathSync(PathQuery);
 		if (Result.IsSuccessful() == false || Result.IsPartial())
 		{
-			Score.Reject = EOxiCoverReject::Unreachable;
-			Score.Score = 0.0f;
+			OutScore.Reject = EOxiCoverReject::Unreachable;
+			OutScore.Score = 0.0f;
 			return;
 		}
 
 		const FOxiCoverSettings& Settings = Context.Query.Settings;
-		Score.bPathChecked = true;
-		Score.PathLength = Result.Path->GetLength();
-		Score.Closeness = 1.0f - FMath::Clamp(Score.PathLength / FMath::Max(Settings.SearchDistance, 1.0f), 0.0f, 1.0f);
-		Score.HiddenPath = GetPathHiddenShare(Context, Result.Path->GetPathPoints());
-		Score.bPathExposed = Score.HiddenPath < 1.0f;
-		Score.Score = GetWeightedScore(Context.Query, Score);
+		OutScore.bPathChecked = true;
+		OutScore.PathLength = Result.Path->GetLength();
+		OutScore.Closeness = 1.0f - FMath::Clamp(OutScore.PathLength / FMath::Max(Settings.SearchDistance, 1.0f), 0.0f, 1.0f);
+		OutScore.HiddenPath = GetPathHiddenShare(Context, Result.Path->GetPathPoints());
+		OutScore.bPathExposed = OutScore.HiddenPath < 1.0f;
+		OutScore.Score = GetWeightedScore(Context.Query, OutScore);
 	}
 
 	// Finds the best spot whose path still holds up once checked. Scores start from cheap estimates with no path checked.
@@ -317,19 +319,19 @@ namespace
 	// 3. Otherwise checks its path, which lowers its score or rejects it as Unreachable, and repeats from 1.
 	// After MaxPathQueries checks, returns the best spot with a checked path, or INDEX_NONE. NavSys and NavData must not be null.
 	int32 CheckBestPaths(const FCoverSearchContext& Context, UNavigationSystemV1* NavSys, const ANavigationData* NavData,
-		TArray<FOxiCoverSpotScore>& Scores)
+		TArray<FOxiCoverSpotScore>& OutScores)
 	{
 		for (int32 NumQueries = 0; NumQueries < MaxPathQueries; NumQueries++)
 		{
-			const int32 BestIndex = FindBestScore(Scores, EPathFilter::AnyPath);
-			if (BestIndex == INDEX_NONE || Scores[BestIndex].bPathChecked)
+			const int32 BestIndex = FindBestScore(OutScores, EPathFilter::AnyPath);
+			if (BestIndex == INDEX_NONE || OutScores[BestIndex].bPathChecked)
 			{
 				return BestIndex;
 			}
 
-			CheckPath(Context, NavSys, NavData, Scores[BestIndex]);
+			CheckPath(Context, NavSys, NavData, OutScores[BestIndex]);
 		}
-		return FindBestScore(Scores, EPathFilter::CheckedPath);
+		return FindBestScore(OutScores, EPathFilter::CheckedPath);
 	}
 }
 
@@ -382,7 +384,7 @@ bool UOxiAIManager::TryTakeShootToken(const AActor* Shooter)
 		return false;
 	}
 
-	// Holders that died or lost their controller give their token back.
+	// Drops holders that are destroyed or have no controller.
 	ShootTokenHolders.RemoveAll([](const TWeakObjectPtr<const AActor>& Holder)
 	{
 		const APawn* const Pawn = Cast<APawn>(Holder.Get());
@@ -883,8 +885,6 @@ void UOxiAIManager::DebugDrawPlayerCells()
 
 	// Draw Player Cells
 	const FVector BasePos = PlayerList[0]->GetActorLocation();
-	const int XIdx = ((int)BasePos.X);
-	const int YIdx = ((int)BasePos.Y);
 
 	const float StartOffset = -((VisCellWidth * HalfVisCellsAcross) - (VisCellWidth * 0.5f));
 	
@@ -895,7 +895,8 @@ void UOxiAIManager::DebugDrawPlayerCells()
 		{
 			const float XPos = BasePos.X + StartOffset + (x * VisCellWidth);
 
-			DrawDebugBox(GetWorld(), FVector(XPos, YPos, BasePos.Z), FVector(HalfVisCellWidth, HalfVisCellWidth, 0), FColor::Green, false, -1.0f, 0, 0.35f);
+			DrawDebugBox(GetWorld(), FVector(XPos, YPos, BasePos.Z), FVector(HalfVisCellWidth, HalfVisCellWidth, 0), FColor::Green, false, -1.0f, 0,
+				0.35f);
 		}
 	}
 }
