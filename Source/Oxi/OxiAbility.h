@@ -32,15 +32,6 @@ enum class EOxiAbilityStopReason : uint8
 };
 
 /**
- *
- */
-UENUM(BlueprintType)
-enum class EOxiAbilityType : uint8
-{
-	Dash
-};
-
-/**
  * An ability whose spent uses recharge one at a time.
  */
 UCLASS(Blueprintable, ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
@@ -57,7 +48,7 @@ public:
 	EOxiAbilityFailReason StartAbility();
 
 	UFUNCTION(BlueprintCallable)
-	void StopAbility(const EOxiAbilityStopReason stopReason);
+	void StopAbility(const EOxiAbilityStopReason StopReason);
 
 	/** Returns what StartAbility would return, without starting the ability. */
 	UFUNCTION(BlueprintPure)
@@ -69,8 +60,6 @@ public:
 
 	UFUNCTION(BlueprintCallable)
 	float GetNormalizedRunningTime();
-
-	EOxiAbilityType GetAbilityType() const { return AbilityType; }
 
 	bool IsRunning() const { return bIsRunning; }
 
@@ -87,7 +76,7 @@ protected:
 	virtual void NativeStartAbility() {}
 
 	/** Called just before the StopAbility_Internal Blueprint event. */
-	virtual void NativeStopAbility(const EOxiAbilityStopReason stopReason) {}
+	virtual void NativeStopAbility(const EOxiAbilityStopReason StopReason) {}
 
 	/** Seconds this use runs before it finishes by itself. 0 or less finishes it right after it starts. */
 	virtual float GetRunDuration() const { return FMath::RandRange(MinDurationSec, MaxDurationSec); }
@@ -99,14 +88,11 @@ protected:
 	void StartAbility_Internal();
 
 	UFUNCTION(BlueprintImplementableEvent)
-	void StopAbility_Internal(const EOxiAbilityStopReason stopReason);
+	void StopAbility_Internal(const EOxiAbilityStopReason StopReason);
 
 	/** Called when a use comes back after the ability had run out. */
 	UFUNCTION(BlueprintImplementableEvent)
 	void CoolDownFinished_Internal();
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	EOxiAbilityType AbilityType;
 
 	/** Shortest time for one spent use to come back. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
@@ -158,30 +144,4 @@ private:
 
 	FTimerHandle DurationTimerHandle;
 	FTimerHandle RechargeTimerHandle;
-};
-
-/**
- *
- */
-UCLASS(Blueprintable, ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
-class OXI_API UOxiAbilitySystem : public UActorComponent
-{
-	GENERATED_BODY()
-
-public:
-	UOxiAbilitySystem();
-
-	virtual void TickComponent(float deltaTime, ELevelTick tickType, FActorComponentTickFunction* thisTickFunction) override;
-
-	UFUNCTION(BlueprintCallable)
-	const UOxiAbility* GetAbilityByType(const EOxiAbilityType abilityType);
-
-	UFUNCTION(BlueprintCallable)
-	TArray<UOxiAbility*> GetAbilitiesByType(const EOxiAbilityType abilityType);
-
-protected:
-	virtual void BeginPlay() override;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (EditInline="true"))
-	TArray<UOxiAbility*> AbilitiesList;
 };

@@ -10,6 +10,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "OxiCharacter.generated.h"
 
+enum class EOxiSquadReport : uint8;
 
 UENUM(BlueprintType)
 enum class EOxiVOType : uint8
@@ -34,17 +35,6 @@ struct FOxiVOData
 	USoundWave* SoundWave = nullptr;
 
 	float StartTime = 0.0f;
-};
-
-/**
- *
- */
-UENUM(BlueprintType)
-enum class EOxiSquadState : uint8
-{
-	Idle,
-	Patrol,
-	Attack
 };
 
 /**
@@ -96,24 +86,33 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	void SetSquad(const class AOxiSquad* newSquad) { Squad = newSquad; }
-	void SetVOData(const TArray<FOxiVOData>& inVO) { VOData = inVO; }
+	void SetSquad(class AOxiSquad* NewSquad) { Squad = NewSquad; }
+
+	/** Returns the squad this character belongs to. */
+	AOxiSquad* GetSquad() const { return Squad; }
+
+	/** Gives Report to this character's squad. */
+	void ReportToSquad(const EOxiSquadReport Report);
+
+	void SetVOData(const TArray<FOxiVOData>& InVO) { VOData = InVO; }
 
 	TArray<FOxiVOData>& GetVOData() { return VOData; }
 
-	UFUNCTION(BlueprintCallable)
-	bool AcquireCover(AOxiCover* const Cover, FVector threatLocation);
+	/** Releases the current cover, then takes Spot on Cover. Returns false when Cover is null or refuses Spot. */
+	bool TryAcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot);
 
+	/** Frees the current cover and spot if one is held. */
 	UFUNCTION(BlueprintCallable)
 	void ReleaseCover();
 
-	virtual void OnCoverProtectionLevelChanged(AOxiCover* const, EOxiCoverProtectionLevel) { }
-
-	UFUNCTION(BlueprintImplementableEvent)
-	void DebugDraw(const int debugLevel);
-
 	UFUNCTION(BlueprintCallable)
 	AOxiCover* GetCurrentCover() const { return CurrentCover; }
+
+	/** Returns the cover spot this character holds. */
+	UOxiCoverSpotComponent* GetCurrentCoverSpot() const { return CurrentCoverSpot; }
+
+	/** Returns true when this character holds a cover spot and stands within 75 cm of it in 2D. */
+	bool IsAtCoverSpot() const;
 
 	const TMap<FName, float>& GetHitBoneToDamageMultiplier() const { return HitBoneToDamageMultiplier; }
 
@@ -135,10 +134,10 @@ protected:
 	AOxiCover* CurrentCover;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	const UOxiCoverSpotComponent* CurrentCoverSpot;
+	UOxiCoverSpotComponent* CurrentCoverSpot;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	const AOxiSquad* Squad;
+	AOxiSquad* Squad;
 
 	UPROPERTY(Transient, BlueprintReadWrite)
 	TArray<FOxiVOData> VOData;
@@ -168,6 +167,9 @@ public:
 	FORCEINLINE class USkeletalMeshComponent* GetMesh1P() const { return Mesh1P; }
 	/** Returns FirstPersonCameraComponent subobject **/
 	FORCEINLINE class UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }
+
+	/** Returns true while the equipped weapon reloads. */
+	bool IsReloading() const { return EquippedItem != nullptr && EquippedItem->IsReloading(); }
 
 protected:
 	void OnStartFire(const struct FInputActionValue& Value);

@@ -39,8 +39,11 @@ public:
 
 	int GetNumBrokenPieces() const { return NumBrokenPieces; }
 
+	/** Returns whether this destructible is cover to crouch or to stand behind. */
+	EOxiDestructibleType GetDestructibleType() const { return DestructibleType; }
+
 	UFUNCTION(BlueprintCallable, Category = "Oxi Damage")
-	void DisablePhysicsOnBodies(const TArray<int>& BodyList, bool shouldEnableResponse);
+	void DisablePhysicsOnBodies(const TArray<int32>& BodyList);
 
 private:
 	virtual float TakeDamage(const FOxiDamageInfo& DamageInfo) override;

@@ -12,7 +12,6 @@
  */
 UOxiDashAbility::UOxiDashAbility()
 {
-	AbilityType = EOxiAbilityType::Dash;
 	MaxNumCharges = 3;
 	MinCoolDownSec = 1.5f;
 	MaxCoolDownSec = 1.5f;
@@ -32,7 +31,7 @@ UCharacterMovementComponent* UOxiDashAbility::GetOwnerMovement() const
 /**
  *
  */
-EOxiAbilityFailReason UOxiDashAbility::TryDash(FVector Direction)
+EOxiAbilityFailReason UOxiDashAbility::TryDashInDirection(FVector Direction)
 {
 	Direction.Z = 0.0f;
 	if (!Direction.Normalize())
@@ -49,6 +48,39 @@ EOxiAbilityFailReason UOxiDashAbility::TryDash(FVector Direction)
 /**
  *
  */
+EOxiAbilityFailReason UOxiDashAbility::TryDashToLocation(FVector Location)
+{
+	const ACharacter* const Owner = Cast<ACharacter>(GetOwner());
+	if (Owner == nullptr || Owner->IsPlayerControlled())
+	{
+		return EOxiAbilityFailReason::Blocked;
+	}
+
+	if (IsInTeleportRange(Owner->GetActorLocation(), Location) == false)
+	{
+		return EOxiAbilityFailReason::Blocked;
+	}
+
+	PendingLocation = Location;
+	const EOxiAbilityFailReason Result = TryDashInDirection(Location - Owner->GetActorLocation());
+	PendingLocation.Reset();
+	return Result;
+}
+
+/**
+ *
+ */
+bool UOxiDashAbility::IsInTeleportRange(const FVector& From, const FVector& Location) const
+{
+	// Slack on the dash distance for landings planned at full length (cm)
+	constexpr float DistanceTolerance = 1.0f;
+
+	return FVector::Dist2D(From, Location) <= DashSettings.Distance + DistanceTolerance;
+}
+
+/**
+ *
+ */
 EOxiAbilityFailReason UOxiDashAbility::NativeCanStartAbility() const
 {
 	if (PendingDirection.IsZero() || GetOwnerMovement() == nullptr)
@@ -57,7 +89,7 @@ EOxiAbilityFailReason UOxiDashAbility::NativeCanStartAbility() const
 	}
 
 	const ACharacter* const Owner = CastChecked<ACharacter>(GetOwner());
-	if (!Owner->IsPlayerControlled())
+	if (!Owner->IsPlayerControlled() && !PendingLocation.IsSet())
 	{
 		FVector TeleportSpot = Owner->GetActorLocation() + PendingDirection * DashSettings.Distance;
 		if (!GetWorld()->FindTeleportSpot(Owner, TeleportSpot, Owner->GetActorRotation()))
@@ -84,7 +116,7 @@ void UOxiDashAbility::NativeStartAbility()
 	const FVector Direction = PendingDirection;
 	const float Duration = FMath::Max(DashSettings.Duration, 0.01f);
 	const FVector StartLocation = Owner->GetActorLocation();
-	const FVector TargetEndLocation = StartLocation + Direction * DashSettings.Distance;
+	const FVector TargetEndLocation = PendingLocation.IsSet() ? PendingLocation.GetValue() : StartLocation + Direction * DashSettings.Distance;
 
 	if (Owner->IsPlayerControlled())
 	{
@@ -99,7 +131,7 @@ void UOxiDashAbility::NativeStartAbility()
 
 		UOxiOutlineLibrary::StartScreenSmear(Cast<APlayerController>(Owner->GetController()), Duration);
 	}
-	else if (Owner->TeleportTo(TargetEndLocation, Owner->GetActorRotation()))
+	else if (Owner->TeleportTo(TargetEndLocation, Owner->GetActorRotation(), false, PendingLocation.IsSet()))
 	{
 		UOxiOutlineLibrary::StartOutlineSmear(Owner, StartLocation, Duration);
 	}
@@ -115,7 +147,7 @@ void UOxiDashAbility::NativeStartAbility()
 /**
  *
  */
-void UOxiDashAbility::NativeStopAbility(const EOxiAbilityStopReason stopReason)
+void UOxiDashAbility::NativeStopAbility(const EOxiAbilityStopReason StopReason)
 {
 	// A dash that runs its full time is ended by the movement component itself.
 	if (!HasDurationElapsed() && RootMotionSourceID != (uint16)ERootMotionSourceID::Invalid)

@@ -18,6 +18,7 @@
 #include "OxiAIManager.h"
 #include "OxiCheatManager.h"
 #include "OxiGameMode.h"
+#include "OxiSquad.h"
 #include "Components/OxiHumanDamageComponent.h"
 #include "OxiDashAbility.h"
 #include "OxiWeapon.h"
@@ -185,19 +186,40 @@ void AOxiCharacter::DestroyCharacter()
 /**
  *
  */
-bool AOxiCharacter::AcquireCover(AOxiCover* const cover, const FVector threatLocation)
+void AOxiCharacter::ReportToSquad(const EOxiSquadReport Report)
 {
-	if (cover->AddUser(this))
+	if (Squad != nullptr)
 	{
-		CurrentCover = cover;
+		Squad->Report(this, Report);
+	}
+}
 
-		check(CurrentCover);
+/**
+ *
+ */
+bool AOxiCharacter::IsAtCoverSpot() const
+{
+	// Distance from the held spot within which a character counts as at it (cm)
+	constexpr float AtSpotDistance = 75.0f;
 
-		CurrentCoverSpot = cover->GetBestCoverSpot(threatLocation);
-		return true;
+	return CurrentCoverSpot != nullptr && FVector::Dist2D(CurrentCoverSpot->GetComponentLocation(), GetActorLocation()) <= AtSpotDistance;
+}
+
+/**
+ *
+ */
+bool AOxiCharacter::TryAcquireCoverSpot(AOxiCover* const Cover, UOxiCoverSpotComponent* const Spot)
+{
+	ReleaseCover();
+
+	if (Cover == nullptr || Cover->AddUser(this, Spot) == false)
+	{
+		return false;
 	}
 
-	return false;
+	CurrentCover = Cover;
+	CurrentCoverSpot = Spot;
+	return true;
 }
 
 /**
@@ -212,6 +234,7 @@ void AOxiCharacter::ReleaseCover()
 
 	CurrentCover->RemoveUser(this);
 	CurrentCover = nullptr;
+	CurrentCoverSpot = nullptr;
 }
 
 /**
@@ -363,14 +386,6 @@ void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickTy
 
 	// After Super::TickActor, so the Blueprint's UpdateADS has already placed the spring arm this frame.
 	UpdateADSSightAlignment(DeltaTime);
-
-	//
-	FRotator rot = this->GetController()->K2_GetActorRotation();
-	rot.Yaw += 0.1;
-	const FQuat CurActorRot = FQuat(GetActorRotation());
-	const FQuat NewActorRot = FQuat(GetActorRotation() + FRotator(0.0, 1.0, 0.0));
-	this->GetController()->K2_SetActorRotation(rot, false);
-//	FirstPersonCameraComponent->SetWorldRotation(NewActorRot., false, nullptr, ETeleportType::None);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -435,7 +450,7 @@ void AOxiFirstPersonCharacter::OnDash(const FInputActionValue& Value)
 		DashDirection = GetLastMovementInputVector();
 	}
 
-	DashAbility->TryDash(DashDirection);
+	DashAbility->TryDashInDirection(DashDirection);
 }
 
 void AOxiFirstPersonCharacter::OnInteraction(const FInputActionValue& Value)
@@ -509,12 +524,12 @@ void AOxiFirstPersonCharacter::OnCharacterDeathEvent(UOxiDamageComponent* Victim
 	if (EnemyKilledVO.Num() > 0)
 	{
 //		const int idx = FMath::Rand() % EnemyKilledVO.Num();
-		static int curIdx = 0;
-		UGameplayStatics::PlaySoundAtLocation(this, EnemyKilledVO[curIdx], FirstPersonCameraComponent->GetComponentToWorld().GetLocation());
-		curIdx++;
-		if (curIdx >= EnemyKilledVO.Num())
+		static int CurIdx = 0;
+		UGameplayStatics::PlaySoundAtLocation(this, EnemyKilledVO[CurIdx], FirstPersonCameraComponent->GetComponentToWorld().GetLocation());
+		CurIdx++;
+		if (CurIdx >= EnemyKilledVO.Num())
 		{
-			curIdx = 0;
+			CurIdx = 0;
 		}
 	}
 }
@@ -746,7 +761,9 @@ void AOxiPlayerController::UpdateAutoAim(const float DT)
 		return;
 	}
 
-	if (((AOxiFirstPersonCharacter*)GetPawn())->AimingDownSights) {
+	const AOxiFirstPersonCharacter* const PlayerPawn = Cast<AOxiFirstPersonCharacter>(GetPawn());
+	if (PlayerPawn == nullptr || PlayerPawn->AimingDownSights)
+	{
 		return;
 	}
 
@@ -785,14 +802,14 @@ void AOxiPlayerController::UpdateAutoAim(const float DT)
 	const FName TargetBones[] = { "Spine_001", "Spine_006" };
 	double ClosestAngle = 99999.0;
 	FVector ClosestBoneVec;
-	static int target = 0;
+	static int Target = 0;
 //	for (auto Bone : TargetBones)
 	{
-		auto Bone = TargetBones[target%2];
+		const FName Bone = TargetBones[Target%2];
 
 		if (PrevEnemy != Enemy) {
 			PrevEnemy = Enemy;
-			target++;
+			Target++;
 		}
 		const FVector HitPos = Enemy->GetMesh()->GetBoneLocation(Bone);
 		const FVector EyeToHit = (HitPos - TraceStart).GetSafeNormal();

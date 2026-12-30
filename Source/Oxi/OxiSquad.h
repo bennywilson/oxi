@@ -8,65 +8,52 @@
 
 #include "OxiSquad.generated.h"
 
+class AOxiAICharacter;
 
-/**
- *
- */
-USTRUCT(BlueprintType)
-struct FOxiSquadTarget
+/** How boldly a squad fights. */
+UENUM(BlueprintType)
+enum class EOxiSquadPosture : uint8
 {
-	GENERATED_BODY()
-
-	UPROPERTY(Transient, EditAnywhere, BlueprintReadWrite)
-	AOxiCharacter* Character = nullptr;
-
-	UPROPERTY(Transient, EditAnywhere, BlueprintReadWrite)
-	FVector Location = FVector(0.0f, 0.0f, 0.0f);
+	/** Profiles decide. */
+	Steady,
+	/** The threat is hurt. Pushes and rushes are likelier and hides shorter. */
+	Aggressive,
+	/** The squad is thinned or just lost a member. No pushes, fewer rushes, more flees and longer hides. */
+	Cautious,
 };
 
-USTRUCT(BlueprintType)
-struct FOxiSquadBehaviorContexts
+/** News a soldier gives the squad. */
+UENUM(BlueprintType)
+enum class EOxiSquadReport : uint8
 {
-	GENERATED_BODY()
+	Reloading,
+	FallingBack,
+	Rushing,
+	/** The soldier's cover spot started failing a gate. */
+	Flanked,
+	Down,
+	/** The threat started reloading. */
+	ThreatReloading,
+	/** The threat came close or dashed in. */
+	Startled,
+	/** The soldier noticed the threat, took a hit, or a squadmate's alert arrived. */
+	Alerted,
+};
 
-	// Actions squad will take if the other lists are empty or their conditions haven't been met	
-	UPROPERTY(EditAnywhere)
-	TArray<TSubclassOf<UOxiSquadBehavior>> DefaultSquadBehaviors;
+/** Multipliers a squad's posture applies to enemy profile values. All 1 in the Steady posture. */
+struct FOxiPostureScales
+{
+	/** Scales the profile's PushWeight. 0 stops pushes. */
+	float Push = 1.0f;
 
-	// Actions squad will take at the beginning of battle
-	UPROPERTY(EditAnywhere)
-	TArray<TSubclassOf<UOxiSquadBehavior>> InitialSquadBehaviors;
+	/** Scales the duration of a timed Hide. */
+	float Hide = 1.0f;
 
-	// Actions squad will take when desperate (ex. losing the fight, low morale, etc)
-	UPROPERTY(EditAnywhere)
-	TArray<TSubclassOf<UOxiSquadBehavior>> DesperateSquadBehaviors;
+	/** Scales the profile's RushWeight. */
+	float Rush = 1.0f;
 
-	// Actions squad will take when winning (ex. player is hurt, high morale, etc)
-	UPROPERTY(EditAnywhere)
-	TArray<TSubclassOf<UOxiSquadBehavior>> ConfidentSquadBehaviors;
-
-	void ApplyOverrides(const FOxiSquadBehaviorContexts& behaviorOverrides)
-	{
-		if (behaviorOverrides.DefaultSquadBehaviors.Num() > 0)
-		{
-			DefaultSquadBehaviors = behaviorOverrides.DefaultSquadBehaviors;
-		}
-
-		if (behaviorOverrides.InitialSquadBehaviors.Num() > 0)
-		{
-			InitialSquadBehaviors = behaviorOverrides.InitialSquadBehaviors;
-		}
-
-		if (behaviorOverrides.DesperateSquadBehaviors.Num() > 0)
-		{
-			DesperateSquadBehaviors = behaviorOverrides.DesperateSquadBehaviors;
-		}
-
-		if (behaviorOverrides.ConfidentSquadBehaviors.Num() > 0)
-		{
-			ConfidentSquadBehaviors = behaviorOverrides.ConfidentSquadBehaviors;
-		}
-	}
+	/** Scales the profile's FleeWeight. */
+	float Flee = 1.0f;
 };
 
 UCLASS(BlueprintType)
@@ -80,91 +67,80 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	void ApplyBehaviorOverrides(const FOxiSquadBehaviorContexts& overrides) { BehaviorContexts.ApplyOverrides(overrides); }
-
-	void StartSquadActions();
-
 	virtual void Tick(float DeltaTime) override;
 
 	UFUNCTION(BlueprintCallable)
 	void AddSquadMember(AOxiCharacter* const SquadMember);
 
-	int GetNumSquadMembers() const { return CurrentSquadMembers.Num(); }
-	int GetNumAliveSquadMembers() const;
-
-	const TArray<AOxiCharacter*>& GetSquadMembers() const { return CurrentSquadMembers; }
-	void GetAliveSquadMembers(TArray<AOxiCharacter*>& outSquadMembers);
+	/** Returns the number of living members. */
+	int32 GetNumLivingSquadMembers() const;
 
 	UFUNCTION(BlueprintCallable)
-	bool PlaySquadMemberVO(class AOxiAICharacter* const squadMember, EOxiVOType VOType, USoundAttenuation* const soundAttenuation);
+	bool PlaySquadMemberVO(class AOxiAICharacter* const SquadMember, EOxiVOType VOType, USoundAttenuation* const SoundAttenuation);
+
+	/** Returns the squad's posture. Steady until the first brain update. */
+	UFUNCTION(BlueprintPure)
+	EOxiSquadPosture GetPosture() const { return Posture; }
+
+	/** Returns the multipliers the squad's posture applies. */
+	static FOxiPostureScales GetPostureScales(const AOxiCharacter* Character);
+
+	/**
+	 * Takes SquadReport from Member, plays its bark, and asks a holding squadmate to cover Member during a move or reload.
+	 */
+	void Report(AOxiCharacter* Member, const EOxiSquadReport SquadReport);
+
+	/** Fills the area on the arc around the threat that Member's cover search rewards. Returns false when Member has none or is null. */
+	bool TryGetArea(const AActor* Member, FVector& OutCenter, float& OutRadius) const;
+
+	/** Returns true while Member holds the squad's cover-me order. */
+	bool IsCovering(const AActor* Member) const;
 
 private:
 	void SquadMemberKilledCB(UOxiDamageComponent* const DamageComp, AActor* const Victim, AActor* const Killer, const EWoundLevel WoundLevel);
-	void EnterAttackState();
-	void TickAttackState(const float DeltaTime);
 
-	void TickIdleState(const float DeltaTIme);
+	/** Updates the posture from the squad's casualties and the threat's health, then reassigns areas. */
+	void UpdateBrain();
+
+	/**
+	 * Gives each living member an area on an arc around Threat at the member's preferred range, in bearing order.
+	 */
+	void UpdateAreas(const AActor* Threat);
+
+	/**
+	 * Sends AI.Squad.CoverMe to the alerted squadmate nearest Reporter that holds a cover spot, sees the threat and has a loaded weapon.
+	 * Does nothing while an earlier cover-me order lasts.
+	 */
+	void RequestCoverFire(const AOxiCharacter* Reporter);
+
+	/** Alerts the rest of the squad. Each member reacts after their own delay. */
+	void AlertSquadmates(const AOxiCharacter* Alerted);
+
+	EOxiSquadPosture Posture = EOxiSquadPosture::Steady;
+
+	/** World time of the next brain update (s). */
+	double NextBrainTime = 0.0;
+
+	/** World time of the latest casualty (s). Unset before any casualty. */
+	TOptional<double> LastCasualtyTime;
+
+	/** Area center for each member, from the latest brain update. */
+	TMap<TWeakObjectPtr<const AActor>, FVector> AreaCenters;
+
+	/** Member holding the cover-me order. */
+	TWeakObjectPtr<const AActor> CoverMeHolder;
+
+	/** World time the cover-me order ends (s). */
+	double CoverMeEndTime = 0.0;
 
 protected:
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	EOxiSquadState SquadState;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	float PerceptionRadius;
-
-	UPROPERTY(EditAnywhere)
-	FOxiSquadBehaviorContexts BehaviorContexts;
-
-	// If a target leaves this radius, they are considered to have changed positions and the squad may call a new action
-	UPROPERTY(EditAnywhere)
-	float TargetsPositionRadius;
 
 	UPROPERTY(EditAnywhere)
 	bool SuppressVO;
 
-	UPROPERTY(BlueprintReadOnly, Transient)
-	TArray<FOxiSquadTarget> SquadTargets;
-
 	UPROPERTY(Transient, BlueprintReadonly)
 	TArray<AOxiCharacter*> CurrentSquadMembers;
 
-	UPROPERTY(EditAnywhere)
-	TSubclassOf<UOxiSquadBehavior> DebugBehavior;
-
-	UPROPERTY(Transient, BlueprintReadWrite)
-	UOxiSquadBehavior* CurrentBehavior;
-
 private:
 	TArray<FOxiVOData> RunningVO;
-};
-
-/**
- *
- */
-UCLASS(Blueprintable, BlueprintType)
-class OXI_API UOxiSquadBehavior : public UObject
-{
-	GENERATED_BODY()
-
-public:
-	UFUNCTION(BlueprintImplementableEvent)
-	void StartBehavior(AOxiSquad* OxiSquad);
-
-	UFUNCTION(BlueprintImplementableEvent)
-	void TickBehavior(const float DeltaTime);
-
-	UFUNCTION(BlueprintImplementableEvent)
-	void OnTargetChangedPosition(const FOxiSquadTarget& Target, const FVector oldPosition);
-
-protected:
-	UFUNCTION(BlueprintCallable)
-	void GetCoverInRadius(TArray<AOxiCover*>& OutCoverList, const FVector& TestPoint, const float radius);
-
-	UFUNCTION(BlueprintCallable)
-	void GetOutermostSquadMembers(TArray<int>& outCharacters, TArray<FVector>& outRightVec, const FVector focusPoint);
-
-protected:
-	UPROPERTY(Transient, BlueprintReadWrite)
-	AOxiSquad* OwningSquad;
 };

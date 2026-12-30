@@ -15,23 +15,26 @@ void UOxiGameplayStatics::PrintMessageToConsole(const FString& Msg)
 /**
  *
  */
-float NormalizeAngle(const float angle)
+float NormalizeAngle(const float Angle)
 {
-	return fmod(angle, 360.f);
+	return fmod(Angle, 360.f);
 }
 
 float AngleDelta(float Cur, float Prev)
 {
 	Cur = NormalizeAngle(Cur);
 	Prev = NormalizeAngle(Prev);
-	const float delta = Cur - Prev;
-	if (delta >= 180.f) {
-		return delta - 360.f;
-	} else if (delta < -180.f) {
-		return delta + 360.f;
+	const float Delta = Cur - Prev;
+	if (Delta >= 180.f)
+	{
+		return Delta - 360.f;
+	}
+	else if (Delta < -180.f)
+	{
+		return Delta + 360.f;
 	}
 
-	return delta;
+	return Delta;
 
 }
 

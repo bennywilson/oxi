@@ -4,6 +4,7 @@
 #include "OxiSquad.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BillboardComponent.h"
+#include "Engine/World.h"
 
 /**
  * 
@@ -76,8 +77,8 @@ AOxiAISpawnSquadTrigger::AOxiAISpawnSquadTrigger()
  */
 void AOxiAISpawnSquadTrigger::ActorEnteredVolume(AActor* Other)
 {
-	const int enableAI = CVarEnableAI.GetValueOnGameThread();
-	if (enableAI == 0)
+	const int EnableAI = CVarEnableAI.GetValueOnGameThread();
+	if (EnableAI == 0)
 	{
 		return;
 	}
@@ -89,7 +90,7 @@ void AOxiAISpawnSquadTrigger::ActorEnteredVolume(AActor* Other)
 	}
 
 	AOxiFirstPersonCharacter* const Player = Cast <AOxiFirstPersonCharacter>(Other);
-	if (Other == nullptr)
+	if (Player == nullptr)
 	{
 		return;
 	}
@@ -109,11 +110,6 @@ void AOxiAISpawnSquadTrigger::ActivateSpawnSquadTrigger()
 		UE_LOG(LogOxiAI, Warning, TEXT("AAISpawnSquadTrigger::ActorEnteredVolume() - Volume %s doesn't have any squad types"), *GetFullName());
 		return;
 	}
-
-	/*if (Squad != nullptr && Squad->GetNumAliveSquadMembers() > 0)
-	{
-		return;
-	}*/
 
 	if (SquadMembersToSpawn.Num() == 0 && PosedSquadMembersToSpawn.Num() == 0)
 	{
@@ -149,9 +145,19 @@ void AOxiAISpawnSquadTrigger::ActivateSpawnSquadTrigger()
 		}
 
 		TSubclassOf<AOxiCharacter> ActorToSpawn = SquadMembersToSpawn[i]->GetOxiCharacterClassToSpawn();
+		const FTransform& SpawnTransform = SquadMembersToSpawn[i]->GetTransform();
 
-		AOxiAICharacter* const OxiChar = Cast<AOxiAICharacter>(GWorld->SpawnActor(ActorToSpawn, &SquadMembersToSpawn[i]->GetTransform()));
+		// Deferred so the profile is set before the controller possesses the character
+		AOxiAICharacter* const OxiChar = GetWorld()->SpawnActorDeferred<AOxiAICharacter>(ActorToSpawn, SpawnTransform);
 		check(OxiChar != nullptr);
+
+		if (UOxiEnemyProfile* const ProfileOverride = SquadMembersToSpawn[i]->GetProfileOverride())
+		{
+			OxiChar->SetProfile(ProfileOverride);
+		}
+		const AOxiAISquadMemberSpawn* const MemberSpawn = SquadMembersToSpawn[i];
+		OxiChar->SetAlertSettings(MemberSpawn->GetAlertRadius(), MemberSpawn->GetAlertDelay());
+		OxiChar->FinishSpawning(SpawnTransform);
 
 		Squad->AddSquadMember(OxiChar);
 	}
@@ -160,9 +166,6 @@ void AOxiAISpawnSquadTrigger::ActivateSpawnSquadTrigger()
 	{
 		Squad->AddSquadMember(Char);
 	}
-
-	Squad->ApplyBehaviorOverrides(BehaviorOverrides);
-	Squad->StartSquadActions();
 
 	OnSquadSpawned.Broadcast(nullptr);
 }

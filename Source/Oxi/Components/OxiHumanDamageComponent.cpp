@@ -68,10 +68,10 @@ float UOxiHumanDamageComponent::TakeDamage(const FOxiDamageInfo& InDamageInfo)
 	AOxiCharacter* Victim = Cast<AOxiCharacter>(GetOwner());
 	if (Victim != nullptr)
 	{
-		const float* const damageMultiplier = Victim->GetHitBoneToDamageMultiplier().Find(DamageInfo.HitBoneName);
-		if (damageMultiplier != nullptr)
+		const float* const DamageMultiplier = Victim->GetHitBoneToDamageMultiplier().Find(DamageInfo.HitBoneName);
+		if (DamageMultiplier != nullptr)
 		{
-			DamageAmount *= *damageMultiplier;
+			DamageAmount *= *DamageMultiplier;
 		}
 	}
 	const float OldHealth = CurrentHealth;
@@ -327,10 +327,10 @@ void UOxiPlayerDamageComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	// Regen
 	if (CVarHealthRegen.GetValueOnAnyThread() == true)
 	{
-		const float curTime = GetWorld()->GetTimeSeconds();
+		const float CurTime = GetWorld()->GetTimeSeconds();
 		if (CurrentHealth > 0 && CurrentHealth < BaseHealth && HealthRegenRate > 0.0f)
 		{
-			if (curTime > LastDamageTime + SecondsUntilHealthRegen)
+			if (CurTime > LastDamageTime + SecondsUntilHealthRegen)
 			{
 				CurrentHealth = CurrentHealth + HealthRegenRate * DeltaTime;
 				if (CurrentHealth > BaseHealth)

@@ -9,6 +9,8 @@
 #include "GameFramework/PhysicsVolume.h"
 #include "OxiAIVolumes.generated.h"
 
+class UOxiEnemyProfile;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSquadSpawned, class AOxiCharacter* const, character);
 
 /**
@@ -24,9 +26,30 @@ public:
 
 	TSubclassOf<AOxiCharacter> GetOxiCharacterClassToSpawn() const { return OxiCharacterToSpawn; }
 
+	/** Returns the profile given to the spawned character, or null to keep the character's own. */
+	UOxiEnemyProfile* GetProfileOverride() const { return ProfileOverride; }
+
+	/** Returns the alert radius given to the spawned character (cm). */
+	float GetAlertRadius() const { return AlertRadius; }
+
+	/** Returns the alert delay given to the spawned character (s). */
+	float GetAlertDelay() const { return AlertDelay; }
+
 private:
 	UPROPERTY(EditAnywhere)
 	TSubclassOf<AOxiCharacter> OxiCharacterToSpawn;
+
+	/** Profile given to the spawned character. Null keeps the profile set on the character class. */
+	UPROPERTY(EditAnywhere)
+	TObjectPtr<UOxiEnemyProfile> ProfileOverride;
+
+	/** Distance within which the spawned character notices a visible threat (cm). 0 alerts the character on spawn. */
+	UPROPERTY(EditAnywhere, meta = (ClampMin = "0", Units = "cm"))
+	float AlertRadius = 0.0f;
+
+	/** Time the spawned character waits after a squadmate's alert before joining in (s). */
+	UPROPERTY(EditAnywhere, meta = (ClampMin = "0", Units = "s"))
+	float AlertDelay = 0.0f;
 
 #if WITH_EDITORONLY_DATA
 	UPROPERTY()
@@ -83,9 +106,6 @@ protected:
 
 	UPROPERTY()
 	EAISpawnSquadTriggerCondition SpawnCondition;
-
-	UPROPERTY(EditAnywhere)
-	struct FOxiSquadBehaviorContexts BehaviorOverrides;
 
 	UPROPERTY(Transient)
 	class AOxiSquad* Squad;

@@ -8,43 +8,33 @@
 
 #include "OxiAIManager.generated.h"
 
+class UOxiEnemyProfile;
+struct FOxiCoverQuery;
+struct FOxiCoverSpotScore;
+
 DECLARE_LOG_CATEGORY_EXTERN(LogOxiAI, Warning, All);
 
 extern TAutoConsoleVariable<int32> CVarCoverDebug;
 extern TAutoConsoleVariable<int32> CVarCoverSpotDebug;
 extern TAutoConsoleVariable<int32> CVarEnableAI;
 
-/**
- *
- */
-UENUM(BlueprintType)
-enum class EOxiAICommand : uint8
+/** States of the soldier AnimBP. Values and names match the Blueprint enum HH_Soldier_AnimState. */
+UENUM()
+enum class EOxiSoldierAnimState : uint8
 {
-	None,
-	TakeCover,
-	RushTarget,
-	FlankTarget,
-	HoldPosition,
-	Strafe,
 	Idle,
-};
-
-/**
- *
- */
-USTRUCT(BlueprintType)
-struct FOxiAICommandData
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	EOxiAICommand AICommand = EOxiAICommand::None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	AActor* Target = nullptr;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FVector TargetPosition = FVector(0.0f, 0.0f, 0.0f);
+	Dead,
+	RunStraight,
+	TakeCoverCrouching,
+	ShootOverCoverCrouching,
+	ReloadCrouching,
+	TakeCoverStanding,
+	LeanRightStanding,
+	LeanLeftStanding,
+	ReloadStanding,
+	HoldPositionStanding,
+	HoldPositionCrouching,
+	StandingAimNoShooting,
 };
 
 /**
@@ -56,36 +46,81 @@ class OXI_API AOxiAICharacter : public AOxiCharacter
 	GENERATED_BODY()
 
 public:
-	UFUNCTION(BlueprintImplementableEvent, BlueprintCallable)
-	bool IssueAICommand(const FOxiAICommandData& CommandData);
+	AOxiAICharacter(const FObjectInitializer& ObjectInitializer);
 
-	UFUNCTION(BlueprintCallable)
-	bool IssueFutureAICommand(const FOxiAICommandData& CommandData, const float secondsInTheFuture);
+	virtual void BeginPlay() override;
 
-	UFUNCTION(BlueprintCallable)
-	bool HasReachedDestination();
+	/** Returns this enemy's profile, or null if it has none. */
+	UOxiEnemyProfile* GetProfile() const { return Profile; }
 
-	UFUNCTION(BlueprintCallable)
-	FVector GetPathDestination();
+	/** Returns the first weapon attached to this enemy, or null without one. */
+	class AOxiWeapon* GetWeapon() const;
 
-	UFUNCTION(BlueprintCallable)
-	AOxiCover* FindAndAcquireCover(AActor* const attacker, const FVector searchLocation = FVector::ZeroVector, const float searchRadius = 0.0f);
+	/** Returns true when this enemy's latest move reached its goal. */
+	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "AI")
+	bool HasReachedDestination() const;
 
-	UFUNCTION(BlueprintImplementableEvent, BlueprintCallable)
-	AActor* GetEnemyTarget();
+	/**
+	 * Returns the chance (0 to 1) that this enemy starts a push on an opening: the profile's PushWeight scaled by the squad's posture.
+	 * 1 while oxi.ai.dash forces rushes. 0 without a profile.
+	 */
+	float GetPushChance() const;
 
-protected:
-	virtual void OnCoverProtectionLevelChanged(AOxiCover* const, EOxiCoverProtectionLevel) override;
+	/** Sets this enemy's profile. Null clears it. */
+	void SetProfile(UOxiEnemyProfile* const NewProfile) { Profile = NewProfile; }
 
-	UFUNCTION()
-	void DoFutureAICommandCallback(const FOxiAICommandData& CommandData);
+	/** Sets the AnimBP's AnimState variable. */
+	void SetSoldierAnimState(const EOxiSoldierAnimState NewState);
 
-protected:
-	UPROPERTY(Transient, BlueprintReadWrite)
-	FOxiAICommandData CurrentAICommand;
+	/**
+	 * Sets the AnimBP's RunBlend variable (clamped to -1..1). -1 blends fully to strafing left, 0 runs straight and
+	 * 1 blends fully to strafing right. Does nothing if the AnimBP has no RunBlend variable.
+	 */
+	void SetSoldierRunBlend(const float NewRunBlend);
 
-	FTimerDelegate FutureAICommandTimerDel;
-	FTimerHandle FutureAICommandTimerHandle;
+	/**
+	 * Plays the profile's dash telegraph sound and outlines this enemy with the profile's telegraph style until EndDashTelegraph.
+	 * Does nothing while a telegraph runs.
+	 */
+	void StartDashTelegraph();
+
+	/** Restores the outline StartDashTelegraph replaced. Does nothing without a running telegraph. */
+	void EndDashTelegraph();
+
+	/** Returns the distance within which this enemy notices a visible threat (cm). 0 alerts this enemy when the AI starts. */
+	float GetAlertRadius() const { return AlertRadius; }
+
+	/** Returns the time this enemy waits after a squadmate's alert before joining in (s). */
+	float GetAlertDelay() const { return AlertDelay; }
+
+	/** Sets AlertRadius (cm) and AlertDelay (s), both clamped to 0. Takes effect when the AI starts. */
+	void SetAlertSettings(const float InAlertRadius, const float InAlertDelay);
+
+	/** Called when this enemy notices the threat, takes a hit, or a squadmate's alert arrives. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "AI")
+	void OnAlerted();
+
+private:
+	/** Logs an error if the AnimBP's AnimState enum doesn't match EOxiSoldierAnimState by value and name. */
+	void LogSoldierAnimStateMismatch() const;
+
+	/** Outlined components and their stencil values before the dash telegraph. Empty without a running telegraph. */
+	TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, int32>> DashTelegraphSavedStencils;
+
+	/** True between StartDashTelegraph and EndDashTelegraph. */
+	bool bDashTelegraphActive = false;
+
+	/** Behavior and tuning for this enemy. */
+	UPROPERTY(EditAnywhere, Category = "AI")
+	TObjectPtr<UOxiEnemyProfile> Profile;
+
+	/** Distance within which this enemy notices a visible threat (cm). 0 alerts this enemy when the AI starts. */
+	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = "0", Units = "cm"))
+	float AlertRadius = 0.0f;
+
+	/** Time this enemy waits after a squadmate's alert before joining in (s). */
+	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = "0", Units = "s"))
+	float AlertDelay = 0.0f;
 };
 
 /**
@@ -99,6 +134,7 @@ class OXI_API UOxiAIManager : public UGameInstanceSubsystem, public FTickableGam
 public:
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
 
 	void RegisterSquad(class AOxiSquad* const Squad);
 	void UnregisterSquad(AOxiSquad* const Squad);
@@ -111,11 +147,39 @@ public:
 
 	const TArray<AOxiFirstPersonCharacter*> GetPlayerList() const { return PlayerList; }
 
-	UFUNCTION(BlueprintCallable)
-	AOxiCover* FindNearestUnusedCover(const FVector& TestPoint);
+	/**
+	 * Rates every registered cover spot for Query and fills OutScores with one result per spot.
+	 * Returns the index in OutScores of the best spot with a checked navigation path.
+	 * Returns INDEX_NONE without a querier, threat or navigation data, or when no spot passes every gate.
+	 */
+	int32 FindCoverSpot(const FOxiCoverQuery& Query, TArray<FOxiCoverSpotScore>& OutScores) const;
 
-	UFUNCTION(BlueprintCallable)
-	void FindCoverWithinRadius(TArray<AOxiCover*>& cover, const FVector& searchCenter, const float radius);
+	/**
+	 * Scores Spot on Cover for Query without the navigation path check. HiddenPath stays 1 and Closeness uses the 2D straight-line
+	 * distance. Query must have a querier and a threat. Returns a null Spot when Cover or Spot is null.
+	 */
+	FOxiCoverSpotScore RateCoverSpot(const FOxiCoverQuery& Query, AOxiCover* Cover, UOxiCoverSpotComponent* Spot) const;
+
+	/** Gives Shooter a shoot token. Returns true when Shooter holds one, false when oxi.ai.maxshooters others hold them or Shooter is null. */
+	bool TryTakeShootToken(const AActor* Shooter);
+
+	/** Returns Shooter's shoot token. */
+	void ReleaseShootToken(const AActor* Shooter);
+
+	/** Returns true when no other enemy is pushing and InPusher's push cooldown has passed. */
+	bool CanPush(const AActor* InPusher) const;
+
+	/**
+	 * Starts a push for InPusher with chance Weight (0..1) when CanPush allows. Returns true when the push starts.
+	 * The next roll waits Cooldown after a push or RetryTime after a miss (s).
+	 */
+	bool TryStartPush(const AActor* InPusher, const float Weight, const float Cooldown, const float RetryTime);
+
+	/** Ends InPusher's push. */
+	void EndPush(const AActor* InPusher);
+
+	/** Lets Dasher start a dash chain when none started level-wide within oxi.ai.dashgap seconds. Returns true when granted. */
+	bool TryStartDashChain(const AActor* Dasher);
 
 	TArray<AOxiCover*>& GetCoverList() { return CoverList; }
 
@@ -130,6 +194,9 @@ protected:
 	UPROPERTY(Transient)
 	TArray<AOxiSquad*> SquadList;
 
+	/** World time after which the next dash chain may start (s). */
+	double NextDashChainTime = 0.0;
+
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TArray<AOxiCover*> CoverList;
 
@@ -140,12 +207,24 @@ protected:
 	virtual TStatId GetStatId() const override;
 
 private:
+	/** Frees every shoot, push and dash token when a map loads for this game instance. */
+	void OnPostLoadMap(UWorld* LoadedWorld);
+
 	void DrawDebugInfo();
 
 	void DebugDrawPlayerCells();
 
 	int32 NextCoverIndex = 1;
 	int32 CurrentCoverVisTest = 1;
+
+	/** Enemies holding a shoot token. */
+	TArray<TWeakObjectPtr<const AActor>> ShootTokenHolders;
+
+	/** AI that is pushing. Null when no push is active. */
+	TWeakObjectPtr<const AActor> Pusher;
+
+	/** World time before which each enemy may not start a push (s). */
+	TMap<TWeakObjectPtr<const AActor>, double> NextPushTimes;
 
 public:
 	const static int VisCellWidth = 16 * 3;

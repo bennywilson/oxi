@@ -22,7 +22,11 @@ public class Oxi : ModuleRules
 				"PhysicsCore",
 				"InputCore",
 				"HeadMountedDisplay",
-				"UMG"
+				"UMG",
+				"GameplayStateTreeModule",
+				"GameplayTags",
+				"NavigationSystem",
+				"StateTreeModule"
 			}
 		);
 

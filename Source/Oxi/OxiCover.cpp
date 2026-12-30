@@ -15,18 +15,25 @@ void UOxiCoverSpotComponent::BeginPlay()
 	const FVector ShootHeight(0.0f, 0.0f, 170.0f);
 	const float ShootRightDistFromCoverSpot = 55.0f;
 	const float ShootForwardDistFromCoverSpot = 55.0f;
+	const FVector OverTopShootHeight(0.0f, 0.0f, 120.0f);
+	const float OverTopForwardDistFromCoverSpot = 40.0f;
 
-	const FVector coverSpotLocation = GetComponentLocation();
-	const FVector coverSpotDirection = GetComponentRotation().Vector();
-	const FVector coverSpotPerp = coverSpotDirection.Cross(FVector(0.0f, 0.0f, 1.0f)).GetSafeNormal();
+	const FVector CoverSpotLocation = GetComponentLocation();
+	const FVector CoverSpotDirection = GetComponentRotation().Vector();
+	const FVector CoverSpotPerp = CoverSpotDirection.Cross(FVector(0.0f, 0.0f, 1.0f)).GetSafeNormal();
 	// .707105 0.707108 0
 
 
-	LeanLeftWorldFirePoint = coverSpotLocation + ShootHeight + coverSpotPerp * ShootRightDistFromCoverSpot + FVector(coverSpotDirection.X, coverSpotDirection.Y, 0.0f) * ShootForwardDistFromCoverSpot;
-	LeanRightWorldFirePoint = coverSpotLocation + ShootHeight + -coverSpotPerp * ShootRightDistFromCoverSpot + FVector(coverSpotDirection.X, coverSpotDirection.Y, 0.0f) * ShootForwardDistFromCoverSpot;
+	LeanLeftWorldFirePoint = CoverSpotLocation + ShootHeight + CoverSpotPerp * ShootRightDistFromCoverSpot
+		+ FVector(CoverSpotDirection.X, CoverSpotDirection.Y, 0.0f) * ShootForwardDistFromCoverSpot;
+	LeanRightWorldFirePoint = CoverSpotLocation + ShootHeight + -CoverSpotPerp * ShootRightDistFromCoverSpot
+		+ FVector(CoverSpotDirection.X, CoverSpotDirection.Y, 0.0f) * ShootForwardDistFromCoverSpot;
+	OverTopWorldFirePoint = CoverSpotLocation + OverTopShootHeight
+		+ FVector(CoverSpotDirection.X, CoverSpotDirection.Y, 0.0f) * OverTopForwardDistFromCoverSpot;
 
 	LeftLeanVisibilityToTarget = 0;
 	RightLeanVisibilityToTarget = 0;
+	OverTopVisibilityToTarget = 0;
 }
 
 /**
@@ -68,13 +75,13 @@ void AOxiCover::BeginPlay()
 
 	for (int i = 0; i < CoverSpotList.Num(); i++)
 	{
-		UOxiCoverSpotComponent* const coverSpot = Cast<UOxiCoverSpotComponent>(CoverSpotList[i].GetComponent(this));
-		if (coverSpot == nullptr)
+		UOxiCoverSpotComponent* const CoverSpot = Cast<UOxiCoverSpotComponent>(CoverSpotList[i].GetComponent(this));
+		if (CoverSpot == nullptr)
 		{
 			continue;
 		}
 
-		CoverSpots.Add(coverSpot);
+		CoverSpots.Add(CoverSpot);
 	}
 }
 
@@ -90,7 +97,7 @@ void AOxiCover::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		AIMgr->UnregisterCover(this);
 	}
-	DestructibleComponent->OnTakeDamage.RemoveAll(this);
+	DestructibleComponent->OnDestructibleKilled.RemoveAll(this);
 }
 
 /**
@@ -108,13 +115,23 @@ void AOxiCover::Tick(float DeltaTime)
 /**
  *
  */
-bool AOxiCover::AddUser(AOxiCharacter* const NewUser)
+bool AOxiCover::IsCrouchCover() const
 {
-	// Only one user per cover for now
-	//ensure(CurrentUsers.Num() == 0);
-	
+	return DestructibleComponent != nullptr && DestructibleComponent->GetDestructibleType() == EOxiDestructibleType::Crouching;
+}
+
+/**
+ *
+ */
+bool AOxiCover::AddUser(AOxiCharacter* const NewUser, UOxiCoverSpotComponent* const Spot)
+{
+	if (NewUser == nullptr || Spot == nullptr || Spot->IsTaken() || CoverSpots.Contains(Spot) == false)
+	{
+		return false;
+	}
+
+	Spot->Occupant = NewUser;
 	CurrentUsers.Add(NewUser);
-	OnProtectionLevelChanged.AddUObject(NewUser, &AOxiCharacter::OnCoverProtectionLevelChanged);
 
 	return true;
 }
@@ -125,7 +142,14 @@ bool AOxiCover::AddUser(AOxiCharacter* const NewUser)
 void AOxiCover::RemoveUser(AOxiCharacter* const UserToRemove)
 {
 	CurrentUsers.Remove(UserToRemove);
-	OnProtectionLevelChanged.RemoveAll(UserToRemove);
+
+	for (UOxiCoverSpotComponent* const Spot : CoverSpots)
+	{
+		if (Spot->Occupant.Get() == UserToRemove)
+		{
+			Spot->Occupant = nullptr;
+		}
+	}
 }
 
 /**
@@ -138,33 +162,7 @@ void AOxiCover::OnDestructibleTakeDamage(AActor* const DamageCauser, float Damag
 		return;
 	}
 
-	if (ProtectionLevel != EOxiCoverProtectionLevel::Broken)
-	{
-		ProtectionLevel = EOxiCoverProtectionLevel::Broken;
-		OnProtectionLevelChanged.Broadcast(this, EOxiCoverProtectionLevel::Broken);
-	}
-}
-
-/**
- *
- */
-UOxiCoverSpotComponent* AOxiCover::GetBestCoverSpot(const FVector TargetPosition)
-{
-	const FVector CoverToTargetVec = (TargetPosition - GetActorLocation()).GetSafeNormal();
-	float closestVecMatch = -999.0f;
-	UOxiCoverSpotComponent* BestCoverSpot = nullptr;
-	for (int i = 0; i < CoverSpotList.Num(); i++)
-	{
-		UOxiCoverSpotComponent* const CurCoverSpot = Cast<UOxiCoverSpotComponent>(CoverSpotList[i].GetComponent(this));
-		float dot = CurCoverSpot->GetComponentRotation().Vector().Dot(CoverToTargetVec);
-		if (dot > closestVecMatch)
-		{
-			BestCoverSpot = CurCoverSpot;
-			closestVecMatch = dot;
-		}
-	}
-
-	return BestCoverSpot;
+	ProtectionLevel = EOxiCoverProtectionLevel::Broken;
 }
 
 /**
@@ -172,41 +170,43 @@ UOxiCoverSpotComponent* AOxiCover::GetBestCoverSpot(const FVector TargetPosition
  */
 void AOxiCover::UpdateVisTraces()
 {
-	const int coverDebug = CVarCoverDebug.GetValueOnGameThread();
-	const int coverSpotDebug = CVarCoverSpotDebug.GetValueOnGameThread();
-	const bool bDebugDraw = coverDebug == 0 || coverDebug == CoverIndex;
+	const int CoverDebug = CVarCoverDebug.GetValueOnGameThread();
+	const int CoverSpotDebug = CVarCoverSpotDebug.GetValueOnGameThread();
+	const bool bDebugDraw = CoverDebug == 0 || CoverDebug == CoverIndex;
 
-	UOxiAIManager* const aiMgr = GetOxiAIManager(this);
-	auto PlayerList = aiMgr->GetPlayerList();
+	UOxiAIManager* const AIMgr = GetOxiAIManager(this);
+	const TArray<AOxiFirstPersonCharacter*> PlayerList = AIMgr->GetPlayerList();
 	if (PlayerList.Num() == 0)
 	{
 		return;
 	}
 
-	TArray<AActor*> actorsToIgnore;
-	actorsToIgnore.Add(PlayerList[0]);
+	TArray<AActor*> ActorsToIgnore;
+	ActorsToIgnore.Add(PlayerList[0]);
+
+	const bool bCrouchCover = IsCrouchCover();
 
 	// Get Last Frame
-	for (int iCoverSpot = 0; iCoverSpot < CoverSpotList.Num(); iCoverSpot++)
+	for (int iCoverSpot = 0; iCoverSpot < CoverSpots.Num(); iCoverSpot++)
 	{
-		UOxiCoverSpotComponent* const curCoverSpot = CoverSpots[iCoverSpot];
-		TArray<FDebugTraceData>& debugTraceDataList = curCoverSpot->GetDebugTraceDataList();
-		auto& visiblityTraces = curCoverSpot->GetVisibilityHandles();
-		if (visiblityTraces.Num() == 0)
+		UOxiCoverSpotComponent* const CurCoverSpot = CoverSpots[iCoverSpot];
+		TArray<FDebugTraceData>& DebugTraceDataList = CurCoverSpot->GetDebugTraceDataList();
+		TArray<FTraceHandle>& VisibilityTraces = CurCoverSpot->GetVisibilityHandles();
+		if (VisibilityTraces.Num() == 0)
 		{
-			if (bDebugDraw && (coverSpotDebug == 0 || coverSpotDebug - 1 == iCoverSpot))
+			if (bDebugDraw && (CoverSpotDebug == 0 || CoverSpotDebug - 1 == iCoverSpot))
 			{
-				for (int iDebugTrace = 0; iDebugTrace < debugTraceDataList.Num(); iDebugTrace++)
+				for (int iDebugTrace = 0; iDebugTrace < DebugTraceDataList.Num(); iDebugTrace++)
 				{
-					const FDebugTraceData& debugTraceData = debugTraceDataList[iDebugTrace];
-					if (debugTraceData.HitSomething)
+					const FDebugTraceData& DebugTraceData = DebugTraceDataList[iDebugTrace];
+					if (DebugTraceData.HitSomething)
 					{
 
-						DrawDebugLine(GetWorld(), debugTraceData.Start, debugTraceData.End, FColor::Red, false, -1.0f, 0, 0.32f);
+						DrawDebugLine(GetWorld(), DebugTraceData.Start, DebugTraceData.End, FColor::Red, false, -1.0f, 0, 0.32f);
 					}
 					else
 					{
-						DrawDebugLine(GetWorld(), debugTraceData.Start, debugTraceData.End, FColor::Blue, false, -1.0f, 0, 0.32f);
+						DrawDebugLine(GetWorld(), DebugTraceData.Start, DebugTraceData.End, FColor::Blue, false, -1.0f, 0, 0.32f);
 					}
 				}
 			}
@@ -214,96 +214,118 @@ void AOxiCover::UpdateVisTraces()
 			continue;
 		}
 
-		const int32 halfNumTraces = visiblityTraces.Num() / 2;
+		const int32 HalfNumTraces = VisibilityTraces.Num() / 2;
 
-		float leftLeanVis = 0;
-		float rightLeanVis = 0;
-		for (int32 iTrace = 0; iTrace < visiblityTraces.Num(); iTrace++)
+		float LeftLeanVis = 0;
+		float RightLeanVis = 0;
+		float OverTopVis = 0;
+		for (int32 iTrace = 0; iTrace < VisibilityTraces.Num(); iTrace++)
 		{
-			FTraceDatum traceData;
-			const bool bTraceValid = GetWorld()->QueryTraceData(visiblityTraces[iTrace], traceData);
+			FTraceDatum TraceData;
+			const bool bTraceValid = GetWorld()->QueryTraceData(VisibilityTraces[iTrace], TraceData);
 			if (bTraceValid == false)
 			{
 				continue;
 			}
 
-			FDebugTraceData debugTraceData;
-			debugTraceData.Start = traceData.Start;
+			FDebugTraceData DebugTraceData;
+			DebugTraceData.Start = TraceData.Start;
 
-			if (traceData.OutHits.Num() == 0)
+			if (TraceData.OutHits.Num() == 0)
 			{
-				if (iTrace < halfNumTraces)
+				if (bCrouchCover)
 				{
-					leftLeanVis += 1.0f;
+					OverTopVis += 1.0f;
+				}
+				else if (iTrace < HalfNumTraces)
+				{
+					LeftLeanVis += 1.0f;
 				}
 				else
 				{
-					rightLeanVis += 1.0f;
+					RightLeanVis += 1.0f;
 				}
 
-				debugTraceData.End = traceData.End;
-				debugTraceData.HitSomething = false;
+				DebugTraceData.End = TraceData.End;
+				DebugTraceData.HitSomething = false;
 			}
 			else
 			{
-				debugTraceData.HitSomething = true;
-				debugTraceData.End = traceData.OutHits[0].Location;
+				DebugTraceData.HitSomething = true;
+				DebugTraceData.End = TraceData.OutHits[0].Location;
 			}
 
-			debugTraceDataList.Add(debugTraceData);
+			DebugTraceDataList.Add(DebugTraceData);
 		}
 
-		curCoverSpot->SetLeftLeanVisibilityToTarget(leftLeanVis / halfNumTraces);
-		curCoverSpot->SetRightLeanVisibilityToTarget(rightLeanVis / halfNumTraces);
-		visiblityTraces.Empty();
+		if (bCrouchCover)
+		{
+			CurCoverSpot->SetOverTopVisibilityToTarget(OverTopVis / VisibilityTraces.Num());
+		}
+		else
+		{
+			CurCoverSpot->SetLeftLeanVisibilityToTarget(LeftLeanVis / HalfNumTraces);
+			CurCoverSpot->SetRightLeanVisibilityToTarget(RightLeanVis / HalfNumTraces);
+		}
+		VisibilityTraces.Empty();
 	}
 
-	if (CoverIndex != aiMgr->GetCurrentCoverVisTest())
+	if (CoverIndex != AIMgr->GetCurrentCoverVisTest())
 	{
 		return;
 	}
 
 	// Draw Player Cells
-	FVector basePos = PlayerList[0]->GetActorLocation();
+	FVector BasePos = PlayerList[0]->GetActorLocation();
 
-	const int32 visTileWidth = UOxiAIManager::VisCellWidth;
-	const int32 halfNumCellsAcross = UOxiAIManager::HalfVisCellWidth;
+	const int32 VisTileWidth = UOxiAIManager::VisCellWidth;
+	const int32 HalfNumCellsAcross = UOxiAIManager::HalfVisCellWidth;
 
 	// Queue up async line traces
-	for (int iCoverSpot = 0; iCoverSpot < CoverSpotList.Num(); iCoverSpot++)
+	for (int iCoverSpot = 0; iCoverSpot < CoverSpots.Num(); iCoverSpot++)
 	{
-		UOxiCoverSpotComponent* const curCoverSpot = CoverSpots[iCoverSpot];
-		TArray<FDebugTraceData>& debugTraceDataList = curCoverSpot->GetDebugTraceDataList();
-		debugTraceDataList.Empty();
+		UOxiCoverSpotComponent* const CurCoverSpot = CoverSpots[iCoverSpot];
+		TArray<FDebugTraceData>& DebugTraceDataList = CurCoverSpot->GetDebugTraceDataList();
+		DebugTraceDataList.Empty();
 
-		float leftLeanVis = 0;
-		float rightLeanVis = 0;
+		float LeftLeanVis = 0;
+		float RightLeanVis = 0;
 
-		const FVector firePositions[] = { curCoverSpot->GetLeanLeftFirePoint(), curCoverSpot->GetLeanRightFirePoint() };
-
-		for (int iLean = 0; iLean < 2; iLean++)
+		TArray<FVector, TInlineAllocator<2>> FirePositions;
+		if (bCrouchCover)
 		{
-			const float startOffset = -((UOxiAIManager::VisCellWidth * UOxiAIManager::HalfVisCellsAcross) - (UOxiAIManager::VisCellWidth * 0.5f));
+			FirePositions.Add(CurCoverSpot->GetOverTopFirePoint());
+		}
+		else
+		{
+			FirePositions.Add(CurCoverSpot->GetLeanLeftFirePoint());
+			FirePositions.Add(CurCoverSpot->GetLeanRightFirePoint());
+		}
+
+		for (const FVector& FirePosition : FirePositions)
+		{
+			const float StartOffset = -((UOxiAIManager::VisCellWidth * UOxiAIManager::HalfVisCellsAcross) - (UOxiAIManager::VisCellWidth * 0.5f));
 
 			for (int y = 0; y < UOxiAIManager::VisCellsAcross; y++)
 			{
-				const float yPos = basePos.Y + startOffset + (y * UOxiAIManager::VisCellWidth);
+				const float YPos = BasePos.Y + StartOffset + (y * UOxiAIManager::VisCellWidth);
 				for (int x = 0; x < UOxiAIManager::VisCellsAcross; x++)
 				{
-					const float xPos = basePos.X + startOffset + (x * UOxiAIManager::VisCellWidth);
+					const float XPos = BasePos.X + StartOffset + (x * UOxiAIManager::VisCellWidth);
 
-					FHitResult hitResult;
-					FCollisionQueryParams params = FCollisionQueryParams::DefaultQueryParam;
-					params.AddIgnoredActors(actorsToIgnore);
-					const FVector cellPos = FVector(xPos, yPos, basePos.Z);
+					FHitResult HitResult;
+					FCollisionQueryParams Params = FCollisionQueryParams::DefaultQueryParam;
+					Params.AddIgnoredActors(ActorsToIgnore);
+					const FVector CellPos = FVector(XPos, YPos, BasePos.Z);
 
-					FTraceHandle traceHandle = GetWorld()->AsyncLineTraceByChannel(EAsyncTraceType::Single, firePositions[iLean], cellPos, ECollisionChannel::ECC_Visibility, params);
-					if (traceHandle.IsValid() == false)
+					FTraceHandle TraceHandle = GetWorld()->AsyncLineTraceByChannel(
+						EAsyncTraceType::Single, FirePosition, CellPos, ECollisionChannel::ECC_Visibility, Params);
+					if (TraceHandle.IsValid() == false)
 					{
 						continue;
 					}
 
-					curCoverSpot->GetVisibilityHandles().Add(traceHandle);
+					CurCoverSpot->GetVisibilityHandles().Add(TraceHandle);
 				}
 			}
 		}
@@ -315,48 +337,57 @@ void AOxiCover::UpdateVisTraces()
  */
 void AOxiCover::DebugDrawCoverInfo()
 {
-	const int coverDebug = CVarCoverDebug.GetValueOnGameThread();
-	const int coverSpotDebug = CVarCoverSpotDebug.GetValueOnGameThread();
-	const bool bDebugDraw = coverDebug == 0 || coverDebug == CoverIndex;
+	const int CoverDebug = CVarCoverDebug.GetValueOnGameThread();
+	const int CoverSpotDebug = CVarCoverSpotDebug.GetValueOnGameThread();
+	const bool bDebugDraw = CoverDebug == 0 || CoverDebug == CoverIndex;
 	if (bDebugDraw == false)
 	{
 		return;
 	}
 
-	const float debugSphereRadius = 10.0f;
-	const float debugArrowLength = 20;
-	const float debugArrowThickness = 2.0f;
-	const float debugArrowSize = 15.0f;
+	const float DebugSphereRadius = 10.0f;
+	const float DebugArrowLength = 20;
+	const float DebugArrowThickness = 2.0f;
+	const float DebugArrowSize = 15.0f;
 
 	for (int i = 0; i < CoverSpotList.Num(); i++)
 	{
-		if (coverSpotDebug != 0 && coverSpotDebug != i + 1)
+		if (CoverSpotDebug != 0 && CoverSpotDebug != i + 1)
 		{
 			continue;
 		}
 
-		UOxiCoverSpotComponent* const coverSpot = Cast<UOxiCoverSpotComponent>(CoverSpotList[i].GetComponent(this));
-		if (coverSpot == nullptr)
+		UOxiCoverSpotComponent* const CoverSpot = Cast<UOxiCoverSpotComponent>(CoverSpotList[i].GetComponent(this));
+		if (CoverSpot == nullptr)
 		{
 			continue;
 		}
 
-		const FVector coverSpotLocation = coverSpot->GetComponentLocation();
-		const FVector coverSpotDirection = coverSpot->GetComponentRotation().Vector();
+		const FVector CoverSpotLocation = CoverSpot->GetComponentLocation();
+		const FVector CoverSpotDirection = CoverSpot->GetComponentRotation().Vector();
 
-		DrawDebugSphere(GetWorld(), coverSpotLocation, debugSphereRadius, 16, FColor::Green);
-		DrawDebugDirectionalArrow(GetWorld(), coverSpotLocation, coverSpotLocation + coverSpotDirection * debugArrowLength, debugArrowSize, FColor::Red, false, -1.0f, 0, debugArrowThickness);
+		DrawDebugSphere(GetWorld(), CoverSpotLocation, DebugSphereRadius, 16, FColor::Green);
+		DrawDebugDirectionalArrow(GetWorld(), CoverSpotLocation, CoverSpotLocation + CoverSpotDirection * DebugArrowLength, DebugArrowSize,
+			FColor::Red, false, -1.0f, 0, DebugArrowThickness);
 
-		if (coverDebug == 0)
+		if (CoverDebug == 0)
 		{
 			continue;
 		}
 
-		FColor sphereColor = FMath::Lerp(FLinearColor::Red, FLinearColor::Green, coverSpot->GetLeftLeanVisibilityToTarget()).ToFColor(false);
-		DrawDebugSphere(GetWorld(), coverSpot->GetLeanLeftFirePoint(), debugSphereRadius, 16, sphereColor);
+		if (IsCrouchCover())
+		{
+			const float OverTopVisibility = CoverSpot->GetOverTopVisibilityToTarget();
+			const FColor OverTopColor = FMath::Lerp(FLinearColor::Red, FLinearColor::Green, OverTopVisibility).ToFColor(false);
+			DrawDebugSphere(GetWorld(), CoverSpot->GetOverTopFirePoint(), DebugSphereRadius, 16, OverTopColor);
+			continue;
+		}
 
-		sphereColor = FMath::Lerp(FLinearColor::Red, FLinearColor::Green, coverSpot->GetRightLeanVisibilityToTarget()).ToFColor(false);
-		DrawDebugSphere(GetWorld(), coverSpot->GetLeanRightFirePoint(), debugSphereRadius, 16, sphereColor);
+		FColor SphereColor = FMath::Lerp(FLinearColor::Red, FLinearColor::Green, CoverSpot->GetLeftLeanVisibilityToTarget()).ToFColor(false);
+		DrawDebugSphere(GetWorld(), CoverSpot->GetLeanLeftFirePoint(), DebugSphereRadius, 16, SphereColor);
+
+		SphereColor = FMath::Lerp(FLinearColor::Red, FLinearColor::Green, CoverSpot->GetRightLeanVisibilityToTarget()).ToFColor(false);
+		DrawDebugSphere(GetWorld(), CoverSpot->GetLeanRightFirePoint(), DebugSphereRadius, 16, SphereColor);
 	}
 }
 
