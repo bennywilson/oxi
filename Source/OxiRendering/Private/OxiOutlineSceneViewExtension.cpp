@@ -327,9 +327,13 @@ void FOxiOutlineSceneViewExtension::PrePostProcessPass_RenderThread(FRDGBuilder&
 		{
 			const float Fraction = MaxLength / TrailLength;
 			StartPixel = EndPixel - Trail * Fraction;
-			StartDepth = FMath::Lerp(EndDepth, StartDepth, Fraction);
+			// Inverse view depth is linear in screen space.
+			StartDepth = 1.f / FMath::Lerp(1.f / EndDepth, 1.f / StartDepth, Fraction);
 			TrailLength = MaxLength;
 		}
+
+		// The object's on-screen size at the start of the trail relative to its size now.
+		const float StartScale = EndDepth / StartDepth;
 
 		// How wide the object is on screen decides how wide its trail is.
 		const float ProjectionScale = View.ViewMatrices.GetProjectionMatrix().M[0][0] * 0.5f * ViewRect.Width();
@@ -357,10 +361,11 @@ void FOxiOutlineSceneViewExtension::PrePostProcessPass_RenderThread(FRDGBuilder&
 			}
 		}
 
-		// The trail is that rect dragged from the object back to the start of the trail.
-		const FVector2f TrailShift = StartPixel - EndPixel;
-		const FVector2f BoundsMin = FVector2f::Min(ObjectMin, ObjectMin + TrailShift) - 1.f;
-		const FVector2f BoundsMax = FVector2f::Max(ObjectMax, ObjectMax + TrailShift) + 1.f;
+		// The trail is that rect dragged from the object back to the start of the trail and scaled by StartScale there.
+		const FVector2f StartMin = StartPixel + (ObjectMin - EndPixel) * StartScale;
+		const FVector2f StartMax = StartPixel + (ObjectMax - EndPixel) * StartScale;
+		const FVector2f BoundsMin = FVector2f::Min(ObjectMin, StartMin) - 1.f;
+		const FVector2f BoundsMax = FVector2f::Max(ObjectMax, StartMax) + 1.f;
 
 		FOxiSmearInstanceGPU& Instance = SmearInstances.AddDefaulted_GetRef();
 		Instance.StartEnd = FVector4f(StartPixel.X, StartPixel.Y, EndPixel.X, EndPixel.Y);
@@ -369,7 +374,8 @@ void FOxiOutlineSceneViewExtension::PrePostProcessPass_RenderThread(FRDGBuilder&
 		// reading as separate ghosts. An object narrower than that spacing falls between taps, so it uses the
 		// swept band instead - which is what a bullet casing wants anyway.
 		const float TapStep = FMath::Max(TrailLength / 31.f, 1.f);
-		const bool bSilhouette = RadiusPixels >= 6.f && TapStep <= RadiusPixels * 0.5f;
+		const float MinRadiusPixels = RadiusPixels * FMath::Min(StartScale, 1.f);
+		const bool bSilhouette = MinRadiusPixels >= 6.f && TapStep <= MinRadiusPixels * 0.5f;
 
 		Instance.Depths = FVector4f(StartDepth, EndDepth, FMath::Clamp(Smear.Taper, 0.f, 1.f), bSilhouette ? TapStep : 0.f);
 		Instance.Bounds = FVector4f(BoundsMin.X, BoundsMin.Y, BoundsMax.X, BoundsMax.Y);

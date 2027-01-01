@@ -193,6 +193,11 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 			// Large objects drag their own silhouette along the trail, the way a stretched hull did. Anything
 			// smaller than the tap spacing would fall between samples, which is why small objects use the band below.
 			const float2 Direction = Segment / max(TrailLength, 0.0001);
+			const float2 End = Smear.StartEnd.zw;
+
+			// Each copy of the silhouette is scaled about its center to the object's on-screen size at its depth.
+			// The scale is linear in screen space because inverse view depth is.
+			const float StartScale = Smear.Depths.y / max(Smear.Depths.x, 0.0001);
 
 			LOOP
 			for (int Tap = 0; Tap < 32; ++Tap)
@@ -203,7 +208,9 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 					break;
 				}
 
-				const int2 SamplePos = clamp(PixelPos + int2(round(Direction * TapDistance)), ViewRect.xy, ViewRect.zw - 1);
+				const float Scale = lerp(1.0, StartScale, TapDistance / max(TrailLength, 0.0001));
+				const float2 CopyCenter = End - Direction * TapDistance;
+				const int2 SamplePos = clamp(int2(floor(End + (Pixel - CopyCenter) / Scale)), ViewRect.xy, ViewRect.zw - 1);
 				if (LoadStencil(SamplePos) != Smear.Stencil.x)
 				{
 					continue;
@@ -215,15 +222,18 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 					continue;
 				}
 
-				// Something in front of the object hides its trail here.
-				if (Center.SceneDepth < Sample.CustomDepth - GetBias(Sample.CustomDepth))
+				// The copy sits at the object's view depth at that point of the trail.
+				const float CopyDepth = Sample.CustomDepth + Smear.Depths.y * (1.0 / Scale - 1.0);
+
+				// Something in front of this copy hides it here. A copy farther along the trail can still show.
+				if (Center.SceneDepth < CopyDepth - GetBias(CopyDepth))
 				{
-					break;
+					continue;
 				}
 
 				Along = saturate(1.0 - TapDistance / max(TrailLength, 0.0001));
 				Edge = 1.0;
-				TrailDepth = Sample.CustomDepth;
+				TrailDepth = CopyDepth;
 				MeshPos = SamplePos;
 				break;
 			}

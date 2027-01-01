@@ -171,6 +171,12 @@ public:
 	/** Returns true while the equipped weapon reloads. */
 	bool IsReloading() const { return EquippedItem != nullptr && EquippedItem->IsReloading(); }
 
+	/** Returns the weapon in the player's hands, or null without one. */
+	AOxiWeapon* GetEquippedItem() const { return EquippedItem; }
+
+	/** Returns true while a takedown runs. */
+	bool IsTakedownRunning() const;
+
 protected:
 	void OnStartFire(const struct FInputActionValue& Value);
 	void OnStopFire(const struct FInputActionValue& Value);
@@ -178,6 +184,12 @@ protected:
 	void OnInteraction(const struct FInputActionValue& Value);
 
 	void OnDash(const struct FInputActionValue& Value);
+
+	/** Starts the BehindHeadshot takedown on F and the RetreatSnipe takedown on G. */
+	void OnTakedownKey(FKey Key);
+
+	/** Returns true when the player is alive, not interacting and not in a takedown. */
+	bool CanStartAbilities() const;
 
 	void Move(const struct FInputActionValue& Value);
 	void Look(const struct FInputActionValue& Value);
@@ -199,6 +211,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Abilities", meta = (AllowPrivateAccess = "true"))
 	class UOxiDashAbility* DashAbility;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Abilities", meta = (AllowPrivateAccess = "true"))
+	class UOxiTakedownAbility* TakedownAbility;
 
 	UFUNCTION(BlueprintCallable, Category = "Oxi Character")
 	void ChangeOxiPlayerState(OxiPlayerState NewPlayerState, FVector InteractionPos, bool MovePlayer, FRotator InteractionRot, bool RotatePlayer);
@@ -298,6 +313,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Weapon")
 	void TrySwitchWeapon();
+
+	/** Swaps to a new WeaponClass weapon at once, skipping the lower and raise animations. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon")
+	void EquipWeaponNow(TSubclassOf<AOxiWeapon> WeaponClass);
 
 	UFUNCTION(BlueprintImplementableEvent)
 	void DamageTakenCB(AActor* DamagedActor, FOxiDamageInfo DamageInfo);

@@ -133,7 +133,7 @@ void UOxiDashAbility::NativeStartAbility()
 	}
 	else if (Owner->TeleportTo(TargetEndLocation, Owner->GetActorRotation(), false, PendingLocation.IsSet()))
 	{
-		UOxiOutlineLibrary::StartOutlineSmear(Owner, StartLocation, Duration);
+		UOxiOutlineLibrary::StartOutlineSmear(Owner, StartLocation, TeleportSmearDuration);
 	}
 	else
 	{

@@ -66,7 +66,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.05"))
 	float ShotInterval = 0.25f;
 
-	/** Time from raising the weapon to the first shot of a burst (s). */
+	/** Time from raising the weapon to the first shot (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float BurstRaiseTime = 0.3f;
 
@@ -117,7 +117,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.05"))
 	float StrafeShotInterval = 0.5f;
 
-	/** Farthest an open strafe goes from where it started (cm). */
+	/** Farthest an open strafe goes from where it started (cm). 0 holds the enemy in place, firing at the threat. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.0", Units = "cm"))
 	float OpenStrafeRadius = 600.0f;
 
@@ -215,6 +215,10 @@ public:
 	/** Base weight of charging the threat when it comes close. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reactions", meta = (ClampMin = "0.0"))
 	float RushWeight = 1.0f;
+
+	/** Searches for and moves to cover. False keeps the enemy in the open. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover")
+	bool bTakesCover = true;
 
 	/** Distances and weights for this enemy's cover searches. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cover")

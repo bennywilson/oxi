@@ -97,6 +97,9 @@ namespace
 	// Longest move to a cover spot (s)
 	constexpr float MaxMoveToCoverTime = 8.0f;
 
+	// Clearance a shot keeps from other soldiers along its line of fire (cm)
+	constexpr float LineOfFireClearance = 25.0f;
+
 	enum class EPose : uint8
 	{
 		Hide,
@@ -257,11 +260,28 @@ namespace
 		return UOxiDashPlanner::TryFindDashLeg(Soldier, Query, Landing) && Dash->TryDashToLocation(Landing) == EOxiAbilityFailReason::Succeeded;
 	}
 
+	// Returns true when a soldier other than the one holding Weapon is within LineOfFireClearance of the segment from Start to End.
+	bool IsSoldierInLineOfFire(const AOxiWeapon* Weapon, const FVector& Start, const FVector& End)
+	{
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(OxiLineOfFire), false);
+		Params.AddIgnoredActor(Weapon->GetAttachParentActor());
+		const FCollisionShape Sphere = FCollisionShape::MakeSphere(LineOfFireClearance);
+		TArray<FHitResult> Hits;
+		Weapon->GetWorld()->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn), Sphere, Params);
+		return Hits.ContainsByPredicate([](const FHitResult& Hit) { return Cast<AOxiAICharacter>(Hit.GetActor()) != nullptr; });
+	}
+
 	// Fires one shot from Weapon at where Threat was the profile's aim lag ago. Spread grows with Threat's sideways speed.
+	// Holds fire when another soldier is within LineOfFireClearance of the line from the muzzle to the aim point.
 	void FireAtThreat(AOxiWeapon* Weapon, const UOxiThreatComponent* ThreatComp, const UOxiEnemyProfile* Profile, const APawn* Threat)
 	{
 		const FVector Muzzle = Weapon->GetMuzzleLocation();
 		const FVector Target = ThreatComp->GetThreatLocationAgo(Profile->AimLag);
+		if (IsSoldierInLineOfFire(Weapon, Muzzle, Target))
+		{
+			return;
+		}
+
 		const FVector ToThreat = (Threat->GetActorLocation() - Muzzle).GetSafeNormal();
 		const FVector ThreatVelocity = Threat->GetVelocity();
 		const float StrafeSpeed = (ThreatVelocity - ToThreat * (ThreatVelocity | ToThreat)).Size();
@@ -392,6 +412,7 @@ bool FOxiMoveToCoverTask::TryStartMoveToSpot(FInstanceDataType& OutData, AOxiAIC
 	{
 		OutData.bStrafe = true;
 		OutData.bFireWhileMoving = bStrafeMove && bSideStep == false && Profile.bFireWhileStrafing;
+		OutData.NextShotTime = OutData.ElapsedTime + Profile.BurstRaiseTime;
 		OutData.SavedMaxWalkSpeed = Soldier->GetCharacterMovement()->MaxWalkSpeed;
 		Soldier->GetCharacterMovement()->MaxWalkSpeed = bSideStep ? SideStepSpeed : Profile.StrafeMoveSpeed;
 	}
@@ -1070,12 +1091,14 @@ void FOxiStrafeTask::StartStrafe(FInstanceDataType& OutData, AOxiAICharacter* So
 {
 	OutData.bStarted = true;
 	OutData.ElapsedTime = 0.0f;
+	OutData.NextShotTime = Soldier->GetProfile()->BurstRaiseTime;
 	OutData.Anchor = Soldier->GetActorLocation();
 	OutData.SavedMaxWalkSpeed = Soldier->GetCharacterMovement()->MaxWalkSpeed;
 	Soldier->GetCharacterMovement()->MaxWalkSpeed = Soldier->GetProfile()->StrafeMoveSpeed;
 	OutData.AIController->SetFocus(Threat, EAIFocusPriority::Gameplay);
 	Soldier->SetSoldierRunBlend(0.0f);
-	Soldier->SetSoldierAnimState(EOxiSoldierAnimState::RunStraight);
+	const bool bHoldPosition = Soldier->GetProfile()->OpenStrafeRadius <= 0.0f;
+	Soldier->SetSoldierAnimState(bHoldPosition ? GetOpenPoseAnimState(EPose::Fire) : EOxiSoldierAnimState::RunStraight);
 }
 
 EStateTreeRunStatus FOxiStrafeTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
@@ -1106,8 +1129,9 @@ EStateTreeRunStatus FOxiStrafeTask::Tick(FStateTreeExecutionContext& Context, co
 		return EStateTreeRunStatus::Succeeded;
 	}
 
+	const bool bHoldPosition = Profile->OpenStrafeRadius <= 0.0f;
 	const bool bIdle = Data.AIController->GetMoveStatus() == EPathFollowingStatus::Idle;
-	if (bIdle || Data.ElapsedTime >= Data.NextMoveTime)
+	if (bHoldPosition == false && (bIdle || Data.ElapsedTime >= Data.NextMoveTime))
 	{
 		Data.NextMoveTime = Data.ElapsedTime + StrafePointTime;
 		TryStartStrafeMove(Data, Soldier, Threat, Profile);
