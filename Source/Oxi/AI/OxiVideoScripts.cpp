@@ -82,7 +82,7 @@ namespace
 	constexpr float SpotSettleDistance = 30.0f;
 
 	// Distance of the focal point ahead of a soldier at a cover spot (cm)
-	constexpr float SpotFacingDistance = 1000.0f;
+	constexpr float SpotFacingDist = 1000.0f;
 
 	// Time from settling at the retreat spot to restarting the State Tree (s). Exceeds the cover component's first check delay.
 	constexpr float CoverCheckWait = 0.4f;
@@ -494,7 +494,7 @@ namespace
 	{
 		AAIController* const AIController = GetAIController(Soldier);
 		AIController->StopMovement();
-		AIController->SetFocalPoint(Soldier->GetActorLocation() + Spot->GetForwardVector() * SpotFacingDistance, EAIFocusPriority::Gameplay);
+		AIController->SetFocalPoint(Soldier->GetActorLocation() + Spot->GetForwardVector() * SpotFacingDist, EAIFocusPriority::Gameplay);
 		const AOxiCover* const Cover = Soldier->GetCurrentCover();
 		const bool bCrouch = Cover != nullptr && Cover->IsCrouchCover();
 		Soldier->SetSoldierAnimState(bCrouch ? EOxiSoldierAnimState::TakeCoverCrouching : EOxiSoldierAnimState::TakeCoverStanding);
