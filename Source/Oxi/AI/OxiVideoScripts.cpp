@@ -67,7 +67,7 @@ namespace
 	constexpr float LegScales[] = { 1.0f, 0.75f, 0.5f };
 
 	// Shortest leg tried (cm). A chain this close to its goal has arrived.
-	constexpr float MinLegLength = 150.0f;
+	constexpr float MinLegLen = 150.0f;
 
 	// Least a leg shortens the navigation path to the chain's goal (cm)
 	constexpr float MinLegProgress = 150.0f;
@@ -317,7 +317,7 @@ namespace
 		for (const float Scale : LegScales)
 		{
 			const float LegLength = Length * Scale;
-			if (LegLength < MinLegLength)
+			if (LegLength < MinLegLen)
 			{
 				continue;
 			}
@@ -366,7 +366,7 @@ namespace
 		}
 		const FVector ToGoal = Chain.Goal - Soldier->GetActorLocation();
 		const float Remaining = ToGoal.Size2D() - Chain.StopDistance;
-		if (Remaining <= MinLegLength)
+		if (Remaining <= MinLegLen)
 		{
 			return EChainResult::Arrived;
 		}
@@ -407,7 +407,7 @@ namespace
 		{
 			return EChainResult::Stopped;
 		}
-		return (FVector::Dist2D(Chain.Goal, Soldier->GetActorLocation()) - Chain.StopDistance <= MinLegLength)
+		return (FVector::Dist2D(Chain.Goal, Soldier->GetActorLocation()) - Chain.StopDistance <= MinLegLen)
 			? EChainResult::Arrived : EChainResult::Running;
 	}
 
