@@ -24,16 +24,15 @@ namespace EOxiOutlineFlags
 	enum : uint32
 	{
 		Enabled			= 1 << 0,
-		ThroughWalls	= 1 << 1,
-		InteriorLines	= 1 << 2,
+		InteriorLines	= 1 << 1,
 	};
 }
 
 struct FOxiOutlineGlobals
 {
-	// Width eases from Width to MinWidth between these view depths (cm).
-	float NearDistance = 500.f;
-	float FarDistance = 4000.f;
+	// Width eases from Width to MinWidth between these distances (cm).
+	float StartDistance = 500.f;
+	float EndDistance = 4000.f;
 
 	// Widths are authored in pixels at this vertical resolution.
 	float ReferenceHeight = 1080.f;

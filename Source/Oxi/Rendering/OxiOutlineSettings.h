@@ -21,11 +21,11 @@ public:
 
 	/** View depth (cm) up to which lines use their full Width. */
 	UPROPERTY(Config, EditAnywhere, Category = "Width", meta = (ClampMin = 0, ForceUnits = "cm"))
-	float NearDistance = 500.f;
+	float StartDistance = 500.f;
 
 	/** View depth (cm) at which lines have thinned to MinWidth. */
 	UPROPERTY(Config, EditAnywhere, Category = "Width", meta = (ClampMin = 0, ForceUnits = "cm"))
-	float FarDistance = 4000.f;
+	float EndDistance = 4000.f;
 
 	/** Style widths are in pixels at this vertical resolution and scale with the actual render height. */
 	UPROPERTY(Config, EditAnywhere, Category = "Width", meta = (ClampMin = 1))

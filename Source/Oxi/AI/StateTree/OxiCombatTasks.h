@@ -285,7 +285,7 @@ struct FOxiStrafeTaskInstanceData
 };
 
 /**
- * Strafes in the open facing the threat.
+ * Strafes in the open facing the threat. Holds in place when the profile's OpenStrafeRadius is 0.
  */
 USTRUCT(meta = (DisplayName = "Strafe", Category = "Oxi"))
 struct FOxiStrafeTask : public FStateTreeAITaskBase

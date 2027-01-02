@@ -21,6 +21,7 @@
 #include "OxiSquad.h"
 #include "Components/OxiHumanDamageComponent.h"
 #include "OxiDashAbility.h"
+#include "OxiTakedownAbility.h"
 #include "OxiWeapon.h"
 #include <KismetTraceUtils.h>
 
@@ -270,6 +271,7 @@ AOxiFirstPersonCharacter::AOxiFirstPersonCharacter()
 	Mesh1P->SetRelativeLocation(FVector(-0.5f, -4.4f, -155.7f));
 
 	DashAbility = CreateDefaultSubobject<UOxiDashAbility>(TEXT("DashAbility"));
+	TakedownAbility = CreateDefaultSubobject<UOxiTakedownAbility>(TEXT("TakedownAbility"));
 
 	// Default offset from the character location for projectiles to spawn
 	GunOffset = FVector(100.0f, 0.0f, 10.0f);
@@ -374,7 +376,7 @@ void AOxiFirstPersonCharacter::TickActor(float DeltaTime, enum ELevelTick TickTy
 		}
 	}
 
-	if (IsFireDown)
+	if (IsFireDown && !IsTakedownRunning())
 	{
 		// Used?
 		StartFireWeapon(FirstPersonCameraComponent);
@@ -411,6 +413,11 @@ void AOxiFirstPersonCharacter::SetupPlayerInputComponent(class UInputComponent* 
 		{
 			EnhancedInputComponent->BindAction(DashAction, ETriggerEvent::Started, this, &AOxiFirstPersonCharacter::OnDash);
 		}
+
+		// TODO: Replace with an Input Action. Raw keys are a prototype convenience, one per takedown.
+		// UEnhancedInputComponent hides the UInputComponent key bindings, which UEnhancedPlayerInput still evaluates.
+		PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AOxiFirstPersonCharacter::OnTakedownKey);
+		PlayerInputComponent->BindKey(EKeys::G, IE_Pressed, this, &AOxiFirstPersonCharacter::OnTakedownKey);
 	}
 	else
 	{
@@ -420,6 +427,11 @@ void AOxiFirstPersonCharacter::SetupPlayerInputComponent(class UInputComponent* 
 
 void AOxiFirstPersonCharacter::OnStartFire(const FInputActionValue& Value)
 {
+	if (IsTakedownRunning())
+	{
+		return;
+	}
+
 	StartFireWeapon(FirstPersonCameraComponent);
 	IsFireDown = true;
 }
@@ -431,13 +443,7 @@ void AOxiFirstPersonCharacter::OnStopFire(const FInputActionValue& Value)
 
 void AOxiFirstPersonCharacter::OnDash(const FInputActionValue& Value)
 {
-	if (DashAbility == nullptr || GetOxiPlayerState() == OxiPlayerState::Interacting)
-	{
-		return;
-	}
-
-	const UOxiDamageComponent* const DamageComp = FindComponentByClass<UOxiDamageComponent>();
-	if (DamageComp != nullptr && !DamageComp->IsAlive())
+	if (DashAbility == nullptr || !CanStartAbilities())
 	{
 		return;
 	}
@@ -451,6 +457,32 @@ void AOxiFirstPersonCharacter::OnDash(const FInputActionValue& Value)
 	}
 
 	DashAbility->TryDashInDirection(DashDirection);
+}
+
+void AOxiFirstPersonCharacter::OnTakedownKey(const FKey Key)
+{
+	if (TakedownAbility == nullptr || !CanStartAbilities())
+	{
+		return;
+	}
+
+	TakedownAbility->TryTakedown((Key == EKeys::G) ? EOxiTakedownType::RetreatSnipe : EOxiTakedownType::BehindHeadshot);
+}
+
+bool AOxiFirstPersonCharacter::CanStartAbilities() const
+{
+	if (GetOxiPlayerState() == OxiPlayerState::Interacting || IsTakedownRunning())
+	{
+		return false;
+	}
+
+	const UOxiDamageComponent* const DamageComp = FindComponentByClass<UOxiDamageComponent>();
+	return DamageComp == nullptr || DamageComp->IsAlive();
+}
+
+bool AOxiFirstPersonCharacter::IsTakedownRunning() const
+{
+	return TakedownAbility != nullptr && TakedownAbility->IsRunning();
 }
 
 void AOxiFirstPersonCharacter::OnInteraction(const FInputActionValue& Value)
@@ -757,7 +789,7 @@ void AOxiPlayerController::TickActor(float DeltaTime, enum ELevelTick TickType, 
 
 void AOxiPlayerController::UpdateAutoAim(const float DT)
 {
-	if (CVarAutoAim.GetValueOnGameThread() == false) {
+	if (CVarAutoAim.GetValueOnGameThread() == false || IsLookInputIgnored()) {
 		return;
 	}
 

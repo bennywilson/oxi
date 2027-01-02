@@ -75,7 +75,8 @@ class OXI_API UOxiDashPlanner : public UBlueprintFunctionLibrary
 public:
 	/**
 	 * Checks a dash leg for Dasher from Start to Target, both capsule centers. Returns the first check that fails, or None.
-	 * OutLanding gets the capsule center above the navmesh at Target, or where a navmesh raycast stops up to 30 cm short of it.
+	 * OutLanding gets the capsule center resting on the floor at Target. A Target off the navmesh, or past where a navmesh raycast stops
+	 * up to 30 cm short of it, lands 10 cm inside the navmesh edge.
 	 * The landing must lie within Dasher's teleport range of Start, fit the capsule and lie at least MinThreatDistance from Threat
 	 * in 2D (cm). A null Threat skips the threat check.
 	 */

@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "NavigationSystem.h"
 #include "OxiDashAbility.h"
@@ -15,8 +16,17 @@ namespace
 	// Largest offset between a target and the navmesh point under it (cm)
 	const FVector NavProjectExtent(50.0f, 50.0f, 150.0f);
 
-	// Height of the landing capsule's bottom above the navmesh (cm). Clears floors that sit above the navmesh.
+	// Height of the room check's capsule bottom above the navmesh (cm). Clears floors that sit above the navmesh.
 	constexpr float LandingClearance = 10.0f;
+
+	// Depth below the navmesh at which the landing's floor search stops (cm)
+	constexpr float FloorSnapDepth = 20.0f;
+
+	// Distance a landing on the navmesh edge moves inside the navmesh (cm)
+	constexpr float EdgeInset = 10.0f;
+
+	// Largest 2D offset between a target and the navmesh point under it that counts as on the navmesh (cm)
+	constexpr float OnNavmeshTolerance = 1.0f;
 
 	// A navmesh raycast that stops within this 2D distance of the target still counts as a clear path (cm)
 	constexpr float PathTolerance = 30.0f;
@@ -115,15 +125,22 @@ EOxiDashLegReject UOxiDashPlanner::CheckDashLeg(const ACharacter* Dasher, FVecto
 		return EOxiDashLegReject::OffNavmesh;
 	}
 
-	FVector HitLocation;
+	// A landing on the navmesh edge makes the next leg's raycast stop at its start. A target off the navmesh projects onto the edge.
 	FVector LandingNav = TargetNav.Location;
-	if (UNavigationSystemV1::NavigationRaycast(World, StartNav.Location, TargetNav.Location, HitLocation, nullptr, Dasher->GetController()))
+	const FVector EdgeToTarget(Target.X - LandingNav.X, Target.Y - LandingNav.Y, 0.0f);
+	if (EdgeToTarget.Size() > OnNavmeshTolerance)
 	{
-		if (FVector::Dist2D(HitLocation, TargetNav.Location) > PathTolerance)
+		LandingNav -= EdgeToTarget.GetSafeNormal() * EdgeInset;
+	}
+
+	FVector HitLocation;
+	if (UNavigationSystemV1::NavigationRaycast(World, StartNav.Location, LandingNav, HitLocation, nullptr, Dasher->GetController()))
+	{
+		if (FVector::Dist2D(HitLocation, LandingNav) > PathTolerance)
 		{
 			return EOxiDashLegReject::PathBlocked;
 		}
-		LandingNav = HitLocation;
+		LandingNav = HitLocation - (HitLocation - StartNav.Location).GetSafeNormal2D() * EdgeInset;
 	}
 
 	OutLanding = LandingNav + FVector(0.0f, 0.0f, HalfHeight + LandingClearance);
@@ -138,6 +155,16 @@ EOxiDashLegReject UOxiDashPlanner::CheckDashLeg(const ACharacter* Dasher, FVecto
 	if (World->OverlapBlockingTestByChannel(OutLanding, FQuat::Identity, Capsule->GetCollisionObjectType(), Shape, Params))
 	{
 		return EOxiDashLegReject::NoRoom;
+	}
+
+	// Rests the landing capsule on the floor so the dasher lands walking instead of falling.
+	FHitResult FloorHit;
+	const FVector FloorSearchEnd = OutLanding - FVector(0.0f, 0.0f, LandingClearance + FloorSnapDepth);
+	if (World->SweepSingleByChannel(FloorHit, OutLanding, FloorSearchEnd, FQuat::Identity, Capsule->GetCollisionObjectType(), Shape, Params)
+		&& FloorHit.bStartPenetrating == false)
+	{
+		const float FloorGap = (UCharacterMovementComponent::MIN_FLOOR_DIST + UCharacterMovementComponent::MAX_FLOOR_DIST) * 0.5f;
+		OutLanding = FloorHit.Location + FVector(0.0f, 0.0f, FloorGap);
 	}
 
 	if (Threat != nullptr && FVector::Dist2D(OutLanding, Threat->GetActorLocation()) < MinThreatDistance)

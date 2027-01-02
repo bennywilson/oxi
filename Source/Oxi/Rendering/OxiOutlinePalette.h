@@ -102,10 +102,6 @@ struct FOxiOutlineStyle
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Smear", meta = (ClampMin = 0, ClampMax = 1))
 	float SmearSceneColor = 1.f;
-
-	/** Draw the silhouette even where the object is hidden behind other geometry. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visibility")
-	bool bShowThroughWalls = false;
 };
 
 UCLASS(BlueprintType)

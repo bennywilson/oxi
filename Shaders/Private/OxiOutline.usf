@@ -5,82 +5,61 @@
 #include "/Engine/Private/SceneTexturesCommon.ush"
 #include "/Engine/Private/DeferredShadingCommon.ush"
 
-#ifndef OUTLINE_16_DIRECTIONS
-#define OUTLINE_16_DIRECTIONS 0
-#endif
-
 #ifndef OUTLINE_SMEAR
 #define OUTLINE_SMEAR 0
 #endif
 
+#define OUTLINE_FLAG_ENABLED		1
+#define OUTLINE_FLAG_INTERIOR		2
 
 // Mirrors FOxiOutlineStyleGPU.
 struct FOxiOutlineStyle
 {
-	float4 ColorDim;		// rgb line color, a dim amount
-	float4 EmissiveFloor;	// rgb emissive, a minimum brightness when dimmed
-	float4 Width;			// x width (px @ reference height), y width at far distance, z interior line scale, w opacity
-	float4 Misc;			// x focus influence, yzw unused
-	uint4 Flags;			// x flags
+	float4 ColorDim;		// rgb: line color, a: dim amount
+	float4 EmissiveFloor;	// rgb: emissive, a: minimum brightness when dimmed
+	float4 Width;			// x: width (px @ reference height), y: width at far distance, z: interior line scale, w: opacity
+	float4 Misc;			// x: focus influence (e.g. tint amount from player ADS), yzw: unused
+	uint4 Flags;			// x: flags (e.g. OUTLINE_FLAG_ENABLED, OUTLINE_FLAG_INTERIOR)
 };
-
-#define OUTLINE_FLAG_ENABLED		1
-#define OUTLINE_FLAG_THROUGH_WALLS	2
-#define OUTLINE_FLAG_INTERIOR		4
 
 Texture2D InputSceneColor;
 StructuredBuffer<FOxiOutlineStyle> Styles;
-int4 ViewRect;				// min.xy, max.xy (exclusive), in scene texture pixels
-float2 DistanceFalloff;		// near depth, 1 / (far - near)
-float2 SelfOverlap;			// depth gap: constant, per depth per pixel of distance
-float2 OcclusionBias;		// visibility slack: constant, per depth
-float4 FocusColor;			// rgb focus color, a emissive intensity
+float2 DistanceFalloff;		// start distance (cm), 1 / (end - start)
+float2 SelfOverlap;			// interior line min depth gap: constant (cm), fraction of depth per pixel of distance
+float2 OcclusionBias;		// occlusion test slack: constant (cm), fraction of depth
+float4 FocusColor;			// rgb: focus color, a: emissive intensity
 float FocusAmount;			// 0 = styles keep their own color, 1 = fully focused
 float WidthScale;			// view height / reference height
 float MaxWidth;				// cap on authored width (px @ reference height)
-float SearchRadius;			// px, largest distance at which any line can cover a pixel
+float SearchRadius;			// largest distance (px) at which any line can cover a pixel
 
-// One dash trail. The gameplay side starts these; the renderer projects the dash into screen space per view.
+// Mirrors FOxiSmearInstanceGPU. One smear trail in one view's screen space.
 struct FOxiSmearInstance
 {
-	float4 StartEnd;	// xy where the trail starts, zw where the object is now, both in pixels
-	float4 Params;		// x falloff, y opacity, z radius (px), w strength
-	float4 Depths;		// x view depth at the start, y at the object, z taper, w tap spacing (0 = swept band)
-	float4 Bounds;		// screen rect (min.xy, max.xy) the trail can touch, so other pixels skip it cheaply
-	uint4 Stencil;		// x stencil value this trail belongs to
-	float4 Shading;		// x how much of the object's lit color the trail carries instead of ink
+	float4 StartEnd;	// xy: trail start (px), zw: object's current position (px)
+	float4 Params;		// x: falloff exponent, y: opacity, z: radius (px), w: strength
+	float4 Depths;		// x: start view depth (cm), y: object view depth (cm), z: radius scale at start, w: tap spacing (px, 0 = swept band)
+	float4 Bounds;		// xy: min, zw max: of the screen rect the trail can touch (px)
+	uint4 Stencil;		// x: stencil value of the smeared object
+	float4 Shading;		// x: blend from ink to the object's scene color in silhouette taps (0 = ink, 1 = scene color)
 };
 
 StructuredBuffer<FOxiSmearInstance> Smears;
 int NumSmears;
 
+// CompositePS inputs. Both share the output's view rect.
 Texture2D SceneColorTexture;
-SamplerState SceneColorSampler;
 Texture2D OutlineTexture;
-SamplerState OutlineSampler;
-float2 SceneColorExtentInverse;
-float4 OutlineMapping0;		// xy output viewport min, zw output pixels to outline pixels
-float4 OutlineMapping1;		// xy outline viewport min, zw 1 / outline texture extent
 
-// Integer steps so every sample lands on a pixel center. Diagonals/knight moves step further per iteration.
-#if OUTLINE_16_DIRECTIONS
-#define NUM_DIRECTIONS 16
-static const int2 Directions[NUM_DIRECTIONS] =
-{
-	int2( 1, 0), int2( 2, 1), int2( 1, 1), int2( 1, 2),
-	int2( 0, 1), int2(-1, 2), int2(-1, 1), int2(-2, 1),
-	int2(-1, 0), int2(-2,-1), int2(-1,-1), int2(-1,-2),
-	int2( 0,-1), int2( 1,-2), int2( 1,-1), int2( 2,-1),
-};
-#else
+// Search directions as integer pixel steps. Every sample lands on a pixel center. A diagonal step covers sqrt(2) px.
 #define NUM_DIRECTIONS 8
 static const int2 Directions[NUM_DIRECTIONS] =
 {
 	int2( 1, 0), int2( 1, 1), int2( 0, 1), int2(-1, 1),
 	int2(-1, 0), int2(-1,-1), int2( 0,-1), int2( 1,-1),
 };
-#endif
 
+// One pixel's custom stencil and view depths (cm).
 struct FOutlineSample
 {
 	uint Stencil;
@@ -88,11 +67,19 @@ struct FOutlineSample
 	float SceneDepth;
 };
 
+// Clamps PixelPos to the view rect (scene texture pixels).
+int2 ClampToViewRect(int2 PixelPos)
+{
+	const int2 ViewMin = int2(View.ViewRectMinAndSize.xy);
+	return clamp(PixelPos, ViewMin, ViewMin + int2(View.ViewRectMinAndSize.zw) - 1);
+}
+
 uint LoadStencil(int2 PixelPos)
 {
 	return SceneTexturesStruct.CustomStencilTexture.Load(int3(PixelPos, 0)) STENCIL_COMPONENT_SWIZZLE;
 }
 
+// View depths (cm) at PixelPos, paired with the already loaded Stencil.
 FOutlineSample LoadDepths(int2 PixelPos, uint Stencil)
 {
 	FOutlineSample Sample;
@@ -102,57 +89,56 @@ FOutlineSample LoadDepths(int2 PixelPos, uint Stencil)
 	return Sample;
 }
 
+// True when Stencil indexes an enabled style. Stencil 0 is never outlined.
 bool IsStyleEnabled(uint Stencil)
 {
 	return Stencil != 0 && (Styles[Stencil].Flags.x & OUTLINE_FLAG_ENABLED) != 0;
 }
 
+// Occlusion test slack (cm) at view depth Depth.
 float GetBias(float Depth)
 {
 	return OcclusionBias.x + OcclusionBias.y * Depth;
 }
 
-// True when the outlined surface in custom depth is what the camera actually sees at this pixel.
+// True when no scene geometry sits more than GetBias in front of the custom depth surface.
 bool IsCustomDepthVisible(FOutlineSample Sample)
 {
 	return Sample.CustomDepth <= Sample.SceneDepth + GetBias(Sample.CustomDepth);
 }
 
+// Line width (px) for Style at view depth Depth. The authored width clamps to MaxWidth before WidthScale applies.
 float GetLineWidth(FOxiOutlineStyle Style, float Depth)
 {
 	const float T = smoothstep(0.0, 1.0, saturate((Depth - DistanceFalloff.x) * DistanceFalloff.y));
 	return min(lerp(Style.Width.x, Style.Width.y, T), MaxWidth) * WidthScale;
 }
 
-// Ink for a style: the aim-focus tint, then dimming by the lighting on the object being outlined.
-// SourcePos is a pixel on that object, which is where the lighting is read from.
+// Line color and emissive for Style. OutEmissive uses material emissive units, pre-exposed like scene color.
 void GetStyleInk(FOxiOutlineStyle Style, int2 SourcePos, out float3 OutInk, out float3 OutEmissive)
 {
 	const float Focus = saturate(FocusAmount * Style.Misc.x);
 	OutInk = lerp(Style.ColorDim.rgb, FocusColor.rgb, Focus);
 
-	// Dim by how lit the object is right there: displayed scene color relative to its albedo.
+	// Lighting is scene luminance over albedo luminance at SourcePos.
 	if (Style.ColorDim.a > 0.0)
 	{
 		const float2 BufferUV = (float2(SourcePos) + 0.5) * View.BufferSizeAndInvSize.zw;
 		const float BaseLuminance = Luminance(GetGBufferData(BufferUV).BaseColor);
 		const float SceneLuminance = Luminance(InputSceneColor.Load(int3(SourcePos, 0)).rgb);
 
-		// Near-black albedo gives no usable lighting estimate; leave the ink undimmed.
+		// Near-black albedo gives no usable estimate. The ink stays undimmed.
 		const float Lighting = BaseLuminance > 0.02 ? saturate(SceneLuminance / BaseLuminance) : 1.0;
 		OutInk *= lerp(1.0, max(Lighting, Style.EmissiveFloor.a), Style.ColorDim.a);
 	}
 
-	// Same units as material emissive, so values/bloom behave like an emissive material would.
-	// The focus color can add its own glow, so a highlight can ramp up as the player aims.
 	OutEmissive = (Style.EmissiveFloor.rgb + FocusColor.rgb * FocusColor.a * Focus) * View.PreExposure;
 }
 
 #if OUTLINE_SMEAR
-// Ink trailing a moving or dashing object. The object is not in any buffer along its trail - it teleported, or it
-// has already moved on - so the trail is drawn as the region it swept: the capsule between where it was and where
-// it is now. Searching the stencil buffer for it instead would step straight over anything small, like a casing.
-// OutDepth is the view depth of the trail that wins the pixel.
+// Premultiplied color of the strongest trail covering PixelPos. Alpha 0 means no trail.
+// The object's pixels exist only at the object's current position. Each trail repeats that silhouette or sweeps a band.
+// OutDepth is the winning trail's view depth (cm), or Center.SceneDepth when no trail covers the pixel.
 float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bool bCenterVisible, out float OutDepth)
 {
 	float4 Result = 0;
@@ -164,13 +150,13 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 	{
 		const FOxiSmearInstance Smear = Smears[Index];
 
-		// Most pixels are nowhere near a given trail, and several objects can be smearing at once.
+		// Pixels outside Bounds skip this trail.
 		if (any(Pixel < Smear.Bounds.xy) || any(Pixel > Smear.Bounds.zw))
 		{
 			continue;
 		}
 
-		// The object covers this pixel itself, so it is drawn normally rather than smeared.
+		// Pixels that show the smeared object itself skip this trail.
 		if (bCenterVisible && CenterStencil == Smear.Stencil.x)
 		{
 			continue;
@@ -185,14 +171,20 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 		float Edge = 0.0;
 		float TrailDepth = Smear.Depths.y;
 
-		// Where the dragged silhouette was found, for trails that carry the object's own color.
+		// Silhouette pixel that supplies the trail's scene color. (-1, -1) = none.
 		int2 MeshPos = int2(-1, -1);
 
 		if (TapStep > 0.0)
 		{
-			// Large objects drag their own silhouette along the trail, the way a stretched hull did. Anything
-			// smaller than the tap spacing would fall between samples, which is why small objects use the band below.
+			// Silhouette taps. Copies of the silhouette repeat every TapStep px from the object toward the trail start (at most 32).
+			// The first visible copy from the object wins the pixel.
 			const float2 Direction = Segment / max(TrailLength, 0.0001);
+			const float2 End = Smear.StartEnd.zw;
+
+			// Each copy of the silhouette is scaled about the copy's center to the object's on-screen size at that point of the trail.
+			// Perspective makes on-screen size proportional to inverse view depth. Inverse view depth is linear in screen space.
+			// So a lerp from 1 at the trail end to StartScale at the trail start gives each copy's exact scale.
+			const float StartScale = Smear.Depths.y / max(Smear.Depths.x, 0.0001);
 
 			LOOP
 			for (int Tap = 0; Tap < 32; ++Tap)
@@ -203,7 +195,9 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 					break;
 				}
 
-				const int2 SamplePos = clamp(PixelPos + int2(round(Direction * TapDistance)), ViewRect.xy, ViewRect.zw - 1);
+				const float Scale = lerp(1.0, StartScale, TapDistance / max(TrailLength, 0.0001));
+				const float2 CopyCenter = End - Direction * TapDistance;
+				const int2 SamplePos = ClampToViewRect(int2(floor(End + (Pixel - CopyCenter) / Scale)));
 				if (LoadStencil(SamplePos) != Smear.Stencil.x)
 				{
 					continue;
@@ -215,28 +209,31 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 					continue;
 				}
 
-				// Something in front of the object hides its trail here.
-				if (Center.SceneDepth < Sample.CustomDepth - GetBias(Sample.CustomDepth))
+				// The copy sits at the object's view depth at that point of the trail.
+				const float CopyDepth = Sample.CustomDepth + Smear.Depths.y * (1.0 / Scale - 1.0);
+
+				// Scene geometry in front of this copy hides the copy. A copy farther along the trail can still show.
+				if (Center.SceneDepth < CopyDepth - GetBias(CopyDepth))
 				{
-					break;
+					continue;
 				}
 
 				Along = saturate(1.0 - TapDistance / max(TrailLength, 0.0001));
 				Edge = 1.0;
-				TrailDepth = Sample.CustomDepth;
+				TrailDepth = CopyDepth;
 				MeshPos = SamplePos;
 				break;
 			}
 		}
 		else
 		{
-			// Small objects: the trail is the band they swept, tapering off behind them.
+			// Swept band. The radius tapers from Params.z at the object to Params.z * Depths.z at the trail start.
 			Along = saturate(dot(Pixel - Start, Segment) / max(dot(Segment, Segment), 0.0001));
 			const float DistanceToTrail = length(Pixel - (Start + Segment * Along));
 			const float Radius = Smear.Params.z * lerp(Smear.Depths.z, 1.0, Along);
 			Edge = saturate(Radius - DistanceToTrail + 0.5);
 
-			// Geometry in front of the trail hides it.
+			// Scene geometry in front of the trail hides the trail.
 			TrailDepth = lerp(Smear.Depths.x, Smear.Depths.y, Along);
 			if (Center.SceneDepth < TrailDepth - GetBias(TrailDepth))
 			{
@@ -249,14 +246,13 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 			continue;
 		}
 
-		// Lighting for the ink is read where the object is, since the trail itself sits over other geometry.
-		const int2 InkSource = clamp(int2(Smear.StartEnd.zw), ViewRect.xy, ViewRect.zw - 1);
+		// Ink lighting is read at the object's current position. Pixels under the trail belong to other geometry.
+		const int2 InkSource = ClampToViewRect(int2(Smear.StartEnd.zw));
 		float3 Ink, Emissive;
 		GetStyleInk(Styles[Smear.Stencil.x], InkSource, Ink, Emissive);
 
-		// Smearing the object's own pixels: the first silhouette pixel toward the object is the one this pixel
-		// would have shown before the object moved on. Scene color still has no outlines in it at this point, and
-		// the object's own emissive is already part of it, so it replaces ink and glow alike.
+		// Shading.x blends ink and emissive toward the object's scene color at MeshPos.
+		// Scene color holds no outlines at this pass and already includes the object's emissive.
 		float3 TrailColor = Ink + Emissive;
 		if (MeshPos.x >= 0 && Smear.Shading.x > 0.0)
 		{
@@ -276,6 +272,7 @@ float4 ComputeSmear(int2 PixelPos, FOutlineSample Center, uint CenterStencil, bo
 }
 #endif
 
+// Premultiplied outline and smear color at render resolution.
 void OutlinePS(
 	float4 SvPosition : SV_POSITION,
 	out float4 OutColor : SV_Target0)
@@ -300,7 +297,7 @@ void OutlinePS(
 		LOOP
 		for (float Distance = StepLength, StepCount = 1.0; Distance < SearchRadius; Distance += StepLength, StepCount += 1.0)
 		{
-			const int2 SamplePos = clamp(PixelPos + Step * int(StepCount), ViewRect.xy, ViewRect.zw - 1);
+			const int2 SamplePos = ClampToViewRect(PixelPos + Step * int(StepCount));
 			const uint Stencil = LoadStencil(SamplePos);
 			if (!IsStyleEnabled(Stencil))
 			{
@@ -309,26 +306,24 @@ void OutlinePS(
 
 			const FOxiOutlineStyle Style = Styles[Stencil];
 			const FOutlineSample Sample = LoadDepths(SamplePos, Stencil);
-			const bool bThroughWalls = (Style.Flags.x & OUTLINE_FLAG_THROUGH_WALLS) != 0;
 
-			if (!bThroughWalls && !IsCustomDepthVisible(Sample))
+			if (!IsCustomDepthVisible(Sample))
 			{
-				// This part of the object is hidden; a farther sample in this direction may still be visible.
+				// This sample is hidden. A farther sample in this direction can still be visible.
 				continue;
 			}
 
 			bool bInterior = false;
-			if (bCenterVisible || (bThroughWalls && CenterStencil != 0))
+			if (bCenterVisible)
 			{
-				// Both pixels are outlined surfaces (for through-walls styles, possibly hidden ones), so compare custom depths.
-				// The nearer one draws its line over the farther one. Where two styles touch at similar depth,
-				// the higher stencil value owns the line so only one side draws it.
+				// Both pixels are outlined. The nearer surface draws a line over the farther surface.
+				// Only the higher stencil value draws the line where two styles touch within Threshold.
 				const float DepthGap = Center.CustomDepth - Sample.CustomDepth;
 				const float Threshold = SelfOverlap.x + SelfOverlap.y * Sample.CustomDepth * Distance;
 				const bool bSameStyle = Stencil == CenterStencil;
 				if (DepthGap > Threshold)
 				{
-					// Self-overlap (arm over torso) is an interior line; a different style in front is a silhouette.
+					// A nearer part of the same style is an interior line. A nearer different style is a silhouette.
 					bInterior = bSameStyle;
 				}
 				else if (!bSameStyle && abs(DepthGap) <= Threshold && Stencil > CenterStencil)
@@ -345,9 +340,9 @@ void OutlinePS(
 					continue;
 				}
 			}
-			else if (!bThroughWalls && Center.SceneDepth < Sample.CustomDepth - GetBias(Sample.CustomDepth))
+			else if (Center.SceneDepth < Sample.CustomDepth - GetBias(Sample.CustomDepth))
 			{
-				// Silhouette over something un-outlined that is in front of the object, so it hides the line.
+				// Un-outlined geometry in front of the sample hides the line in this direction.
 				break;
 			}
 
@@ -357,7 +352,7 @@ void OutlinePS(
 				Width *= Style.Width.z;
 			}
 
-			// The object's edge sits half a pixel from the sample center, so this pixel is (Distance - 0.5) px outside it.
+			// The object's edge sits half a pixel past the sample center. This pixel sits (Distance - 0.5) px outside the edge.
 			// Coverage ramps over one pixel for an anti-aliased line edge.
 			const float Coverage = saturate(Width - Distance + 1.0);
 			if (Coverage > BestCoverage || (Coverage == BestCoverage && Coverage > 0.0 && Sample.CustomDepth < BestDepth))
@@ -368,7 +363,7 @@ void OutlinePS(
 				BestPos = SamplePos;
 			}
 
-			// Nearest outlined sample in this direction decides; anything beyond it is behind its silhouette.
+			// The nearest outlined sample decides this direction.
 			break;
 		}
 	}
@@ -393,20 +388,18 @@ void OutlinePS(
 	const float TailDepth = Center.SceneDepth;
 #endif
 
-	// Lines sit on top of the tail; both are premultiplied.
+	// Lines composite over Tail. Both are premultiplied.
 	OutColor = float4(Line.rgb + Tail.rgb * (1.0 - Line.a), Line.a + Tail.a * (1.0 - Line.a));
 }
 
-// Lines are composited into a fresh texture rather than written back into scene color: the renderer keeps scene
-// color for next frame's screen-space tracing, so ink written there would end up lighting the scene like GI.
+// Composites premultiplied outlines over scene color into a new texture.
+// Ink written into scene color would feed next frame's screen-space tracing and light the scene like GI.
 void CompositePS(float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
 {
-	const float4 Scene = SceneColorTexture.SampleLevel(SceneColorSampler, SvPosition.xy * SceneColorExtentInverse, 0);
+	const int3 Pixel = int3(SvPosition.xy, 0);
+	const float4 Scene = SceneColorTexture.Load(Pixel);
+	const float4 Outline = OutlineTexture.Load(Pixel);
 
-	// Lines are found at render resolution, which is not the resolution of the scene color being composited into.
-	const float2 OutlinePixel = (SvPosition.xy - OutlineMapping0.xy) * OutlineMapping0.zw + OutlineMapping1.xy;
-	const float4 Outline = OutlineTexture.SampleLevel(OutlineSampler, OutlinePixel * OutlineMapping1.zw, 0);
-
-	// Ink is premultiplied, and scene color's alpha is left alone.
+	// Ink is premultiplied. Scene color alpha passes through.
 	OutColor = float4(Scene.rgb * (1.0 - Outline.a) + Outline.rgb, Scene.a);
 }

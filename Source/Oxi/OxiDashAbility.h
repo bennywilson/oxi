@@ -62,6 +62,9 @@ public:
 	UFUNCTION(BlueprintPure)
 	FOxiDashSettings GetDashSettings() const { return DashSettings; }
 
+	/** Returns how long a teleporting owner's outline smear lasts (s). */
+	float GetTeleportSmearDuration() const { return TeleportSmearDuration; }
+
 	/** Called when a dash starts. TargetEndLocation ignores collision. */
 	UPROPERTY(BlueprintAssignable)
 	FOxiDashStartedSignature OnDashStarted;
@@ -74,6 +77,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
 	FOxiDashSettings DashSettings;
+
+	/** How long a teleporting owner's outline smear lasts (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.01", Units = "s"))
+	float TeleportSmearDuration = 0.4f;
 
 private:
 	UCharacterMovementComponent* GetOwnerMovement() const;

@@ -71,7 +71,10 @@ void AOxiAIController::OnPossess(APawn* InPawn)
 	}
 
 	ThreatComponent->StartChecks(OxiCharacter, Profile);
-	CoverComponent->StartChecks(OxiCharacter, Profile, ThreatComponent);
+	if (Profile->bTakesCover)
+	{
+		CoverComponent->StartChecks(OxiCharacter, Profile, ThreatComponent);
+	}
 
 	StateTreeComponent->SetStateTreeReference(Profile->StateTreeRef);
 	StateTreeComponent->StartLogic();
