@@ -260,7 +260,7 @@ namespace
 		return UOxiDashPlanner::TryFindDashLeg(Soldier, Query, Landing) && Dash->TryDashToLocation(Landing) == EOxiAbilityFailReason::Succeeded;
 	}
 
-	// Returns true when a soldier other than the one holding Weapon is within LineOfFireClearance of the segment from Start to End.
+	// Returns true when another soldier is within LineOfFireClearance of the segment.
 	bool IsSoldierInLineOfFire(const AOxiWeapon* Weapon, const FVector& Start, const FVector& End)
 	{
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(OxiLineOfFire), false);
@@ -272,13 +272,13 @@ namespace
 	}
 
 	// Fires one shot from Weapon at where Threat was the profile's aim lag ago. Spread grows with Threat's sideways speed.
-	// Holds fire when another soldier is within LineOfFireClearance of the line from the muzzle to the aim point.
 	void FireAtThreat(AOxiWeapon* Weapon, const UOxiThreatComponent* ThreatComp, const UOxiEnemyProfile* Profile, const APawn* Threat)
 	{
 		const FVector Muzzle = Weapon->GetMuzzleLocation();
 		const FVector Target = ThreatComp->GetThreatLocationAgo(Profile->AimLag);
 		if (IsSoldierInLineOfFire(Weapon, Muzzle, Target))
 		{
+			// Another solider is in the way, don't shoot.
 			return;
 		}
 
