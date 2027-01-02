@@ -76,9 +76,7 @@ void UOxiOutlineSubsystem::RefreshPalette()
 			GPUStyle.EmissiveFloor = FVector4f(Emissive.R, Emissive.G, Emissive.B, Style.MinBrightness);
 			GPUStyle.Width = FVector4f(Style.Width, Style.MinWidth, Style.InteriorWidthScale, Style.Opacity);
 			GPUStyle.Misc = FVector4f(Style.FocusInfluence, 0.f, 0.f, 0.f);
-			GPUStyle.Flags.X = EOxiOutlineFlags::Enabled
-				| (Style.bShowThroughWalls ? EOxiOutlineFlags::ThroughWalls : 0)
-				| (Style.bInteriorLines ? EOxiOutlineFlags::InteriorLines : 0);
+			GPUStyle.Flags.X = EOxiOutlineFlags::Enabled | (Style.bInteriorLines ? EOxiOutlineFlags::InteriorLines : 0);
 		}
 	}
 
@@ -93,8 +91,8 @@ void UOxiOutlineSubsystem::RefreshPalette()
 	}
 
 	FOxiOutlineGlobals Globals;
-	Globals.NearDistance = Settings->NearDistance;
-	Globals.FarDistance = Settings->FarDistance;
+	Globals.StartDistance = Settings->StartDistance;
+	Globals.EndDistance = Settings->EndDistance;
 	Globals.ReferenceHeight = Settings->ReferenceHeight;
 	Globals.MaxWidth = Settings->MaxWidth;
 	Globals.SelfOverlapDepth = Settings->SelfOverlapDepth;

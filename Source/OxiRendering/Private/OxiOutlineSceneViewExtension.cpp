@@ -20,12 +20,6 @@ static TAutoConsoleVariable<int32> CVarOxiOutlines(
 	TEXT("Post-process outlines. 0: off, 1: on"),
 	ECVF_RenderThreadSafe | ECVF_Scalability);
 
-static TAutoConsoleVariable<int32> CVarOxiOutlinesDirections(
-	TEXT("r.Oxi.Outlines.Directions"),
-	8,
-	TEXT("Search directions per pixel. 8: cheaper, slightly octagonal corners. 16: rounder corners."),
-	ECVF_RenderThreadSafe | ECVF_Scalability);
-
 static TAutoConsoleVariable<int32> CVarOxiScreenSmear(
 	TEXT("r.Oxi.ScreenSmear"),
 	1,
@@ -37,6 +31,8 @@ static TAutoConsoleVariable<int32> CVarOxiScreenSmearTaps(
 	24,
 	TEXT("Screen smear samples per pixel (clamped to 1-64). More is smoother and costs more."),
 	ECVF_RenderThreadSafe | ECVF_Scalability);
+
+DEFINE_LOG_CATEGORY_STATIC(LogOxiOutline, Log, All);
 
 DECLARE_GPU_STAT_NAMED(OxiOutlines, TEXT("Oxi Outlines"));
 DECLARE_GPU_STAT_NAMED(OxiScreenSmear, TEXT("Oxi Screen Smear"));
@@ -84,16 +80,14 @@ public:
 	DECLARE_GLOBAL_SHADER(FOxiOutlinePS);
 	SHADER_USE_PARAMETER_STRUCT(FOxiOutlinePS, FGlobalShader);
 
-	class FSixteenDirections : SHADER_PERMUTATION_BOOL("OUTLINE_16_DIRECTIONS");
 	class FSmear : SHADER_PERMUTATION_BOOL("OUTLINE_SMEAR");
-	using FPermutationDomain = TShaderPermutationDomain<FSixteenDirections, FSmear>;
+	using FPermutationDomain = TShaderPermutationDomain<FSmear>;
 
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
 		SHADER_PARAMETER_STRUCT_REF(FViewUniformShaderParameters, View)
 		SHADER_PARAMETER_RDG_UNIFORM_BUFFER(FSceneTextureUniformParameters, SceneTextures)
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, InputSceneColor)
 		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<FOxiOutlineStyle>, Styles)
-		SHADER_PARAMETER(FIntVector4, ViewRect)
 		SHADER_PARAMETER(FVector2f, DistanceFalloff)
 		SHADER_PARAMETER(FVector2f, SelfOverlap)
 		SHADER_PARAMETER(FVector2f, OcclusionBias)
@@ -122,12 +116,7 @@ public:
 
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, SceneColorTexture)
-		SHADER_PARAMETER_SAMPLER(SamplerState, SceneColorSampler)
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, OutlineTexture)
-		SHADER_PARAMETER_SAMPLER(SamplerState, OutlineSampler)
-		SHADER_PARAMETER(FVector2f, SceneColorExtentInverse)
-		SHADER_PARAMETER(FVector4f, OutlineMapping0)
-		SHADER_PARAMETER(FVector4f, OutlineMapping1)
 		RENDER_TARGET_BINDING_SLOTS()
 	END_SHADER_PARAMETER_STRUCT()
 
@@ -389,7 +378,6 @@ void FOxiOutlineSceneViewExtension::PrePostProcessPass_RenderThread(FRDGBuilder&
 	// Detect lines. Written to a separate target because the pass reads scene color around each pixel.
 	{
 		FOxiOutlinePS::FPermutationDomain Permutation;
-		Permutation.Set<FOxiOutlinePS::FSixteenDirections>(CVarOxiOutlinesDirections.GetValueOnRenderThread() >= 16);
 		Permutation.Set<FOxiOutlinePS::FSmear>(bSmear);
 		TShaderMapRef<FOxiOutlinePS> PixelShader(ShaderMap, Permutation);
 
@@ -398,8 +386,7 @@ void FOxiOutlineSceneViewExtension::PrePostProcessPass_RenderThread(FRDGBuilder&
 		Parameters->SceneTextures = Inputs.SceneTextures;
 		Parameters->InputSceneColor = SceneColor;
 		Parameters->Styles = GraphBuilder.CreateSRV(StyleBuffer);
-		Parameters->ViewRect = FIntVector4(ViewRect.Min.X, ViewRect.Min.Y, ViewRect.Max.X, ViewRect.Max.Y);
-		Parameters->DistanceFalloff = FVector2f(Globals.NearDistance, 1.f / FMath::Max(Globals.FarDistance - Globals.NearDistance, 1.f));
+		Parameters->DistanceFalloff = FVector2f(Globals.StartDistance, 1.f / FMath::Max(Globals.EndDistance - Globals.StartDistance, 1.f));
 		Parameters->SelfOverlap = FVector2f(Globals.SelfOverlapDepth, Globals.SelfOverlapDepthPerPixel);
 		Parameters->OcclusionBias = FVector2f(Globals.OcclusionBias, Globals.OcclusionBiasPerDepth);
 		Parameters->FocusColor = FocusColor_RenderThread;
@@ -460,25 +447,27 @@ FScreenPassTexture FOxiOutlineSceneViewExtension::Composite_RenderThread(FRDGBui
 		Output = FScreenPassRenderTarget::CreateFromInput(GraphBuilder, SceneColor, ERenderTargetLoadAction::ENoAction, TEXT("OxiOutlineComposite"));
 	}
 
-	const FIntRect OutputRect = Output.ViewRect;
-	const FIntRect OutlineRect = Pending->ViewRect;
-	const FVector2f OutlineScale(
-		OutlineRect.Width() / static_cast<float>(FMath::Max(OutputRect.Width(), 1)),
-		OutlineRect.Height() / static_cast<float>(FMath::Max(OutputRect.Height(), 1)));
-	const FIntPoint OutlineExtent = Pending->Texture->Desc.Extent;
+	// CompositePS loads both textures at the output pixel. All three view rects must match.
+	if (SceneColor.ViewRect != Pending->ViewRect || Output.ViewRect != Pending->ViewRect)
+	{
+		static bool bWarned = false;
+		if (!bWarned)
+		{
+			bWarned = true;
+			UE_LOG(LogOxiOutline, Warning, TEXT("Outlines skipped. Scene color rect %s at BeforeDOF does not match outline rect %s."),
+				*SceneColor.ViewRect.ToString(), *Pending->ViewRect.ToString());
+		}
+		return SceneColor;
+	}
 
 	FOxiOutlineCompositePS::FParameters* Parameters = GraphBuilder.AllocParameters<FOxiOutlineCompositePS::FParameters>();
 	Parameters->SceneColorTexture = SceneColor.Texture;
-	Parameters->SceneColorSampler = TStaticSamplerState<SF_Point, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
 	Parameters->OutlineTexture = Pending->Texture;
-	Parameters->OutlineSampler = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
-	Parameters->SceneColorExtentInverse = FVector2f(1.f / SceneColor.Texture->Desc.Extent.X, 1.f / SceneColor.Texture->Desc.Extent.Y);
-	Parameters->OutlineMapping0 = FVector4f(OutputRect.Min.X, OutputRect.Min.Y, OutlineScale.X, OutlineScale.Y);
-	Parameters->OutlineMapping1 = FVector4f(OutlineRect.Min.X, OutlineRect.Min.Y, 1.f / OutlineExtent.X, 1.f / OutlineExtent.Y);
 	Parameters->RenderTargets[0] = Output.GetRenderTargetBinding();
 
-	TShaderMapRef<FOxiOutlineCompositePS> PixelShader(GetGlobalShaderMap(View.GetFeatureLevel()));
-	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, GetGlobalShaderMap(View.GetFeatureLevel()), RDG_EVENT_NAME("OxiOutline Composite"), PixelShader, Parameters, OutputRect);
+	FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(View.GetFeatureLevel());
+	TShaderMapRef<FOxiOutlineCompositePS> PixelShader(ShaderMap);
+	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("OxiOutline Composite"), PixelShader, Parameters, Output.ViewRect);
 
 	return MoveTemp(Output);
 }
