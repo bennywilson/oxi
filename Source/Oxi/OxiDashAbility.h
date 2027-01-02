@@ -7,6 +7,7 @@
 #include "OxiDashAbility.generated.h"
 
 class UCharacterMovementComponent;
+class USoundBase;
 
 /**
  * The settings for a dash. */
@@ -77,10 +78,14 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
 	FOxiDashSettings DashSettings;
-
+	
 	/** How long a teleporting owner's outline smear lasts (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash", meta = (ClampMin = "0.01", Units = "s"))
 	float TeleportSmearDuration = 0.4f;
+
+	/** Sound attached to the owner as a dash starts. A teleporting owner plays it at the landing. Null plays no sound. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dash")
+	TObjectPtr<USoundBase> DashSound;
 
 private:
 	UCharacterMovementComponent* GetOwnerMovement() const;

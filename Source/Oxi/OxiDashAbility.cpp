@@ -5,6 +5,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/RootMotionSource.h"
+#include "Kismet/GameplayStatics.h"
 #include "Rendering/OxiOutlineSubsystem.h"
 
 /**
@@ -133,12 +134,17 @@ void UOxiDashAbility::NativeStartAbility()
 	}
 	else if (Owner->TeleportTo(TargetEndLocation, Owner->GetActorRotation(), false, PendingLocation.IsSet()))
 	{
-		UOxiOutlineLibrary::StartOutlineSmear(Owner, StartLocation, TeleportSmearDuration);
+		UOxiOutlineLibrary::StartOutlineSmear(Owner, StartLocation, Duration);
 	}
 	else
 	{
 		StopAbility(EOxiAbilityStopReason::Cancelled);
 		return;
+	}
+
+	if (DashSound != nullptr)
+	{
+		UGameplayStatics::SpawnSoundAttached(DashSound, Owner->GetRootComponent());
 	}
 
 	OnDashStarted.Broadcast(this, StartLocation, TargetEndLocation);
